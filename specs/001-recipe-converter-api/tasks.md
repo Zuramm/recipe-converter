@@ -31,8 +31,8 @@ description: "Task list for Recipe Converter API implementation"
 -   [x] T002 Initialize Python 3.11+ project with requirements.txt (anthropic, pydantic, jsonschema, requests, beautifulsoup4, readability-lxml, pytest, pytest-asyncio)
 -   [x] T003 [P] Configure Serverless Framework with serverless.yml for AWS Lambda deployment
 -   [x] T004 [P] Setup Python linting and formatting tools (black, flake8, mypy)
--   [X] T005 [P] Create .env.example with ANTHROPIC_API_KEY placeholder
--   [X] T006 [P] Load recipe.schema.json from repository root for validation
+-   [x] T005 [P] Create .env.example with ANTHROPIC_API_KEY placeholder
+-   [x] T006 [P] Load recipe.schema.json from repository root for validation
 
 ---
 
@@ -42,12 +42,12 @@ description: "Task list for Recipe Converter API implementation"
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
--   [X] T007 Create base Pydantic models in src/models/recipe.py (Recipe, Step, Ingredient models per data-model.md)
--   [X] T008 Create request/response models in src/models/request.py (ConversionRequest) and src/models/response.py (ConversionResponse, ErrorResponse)
--   [X] T009 Create validation error model in src/models/validation.py (ValidationError per data-model.md)
--   [X] T010 [P] Setup structured logging infrastructure in src/utils/logging.py with CloudWatch-compatible JSON format
--   [X] T011 [P] Configure environment variable management for ANTHROPIC_API_KEY and language allowlist
--   [X] T012 Create error response utilities in src/utils/errors.py for structured error formatting (per FR-010)
+-   [x] T007 Create base Pydantic models in src/models/recipe.py (Recipe, Step, Ingredient models per data-model.md)
+-   [x] T008 Create request/response models in src/models/request.py (ConversionRequest) and src/models/response.py (ConversionResponse, ErrorResponse)
+-   [x] T009 Create validation error model in src/models/validation.py (ValidationError per data-model.md)
+-   [x] T010 [P] Setup structured logging infrastructure in src/utils/logging.py with CloudWatch-compatible JSON format
+-   [x] T011 [P] Configure environment variable management for ANTHROPIC_API_KEY and language allowlist
+-   [x] T012 Create error response utilities in src/utils/errors.py for structured error formatting (per FR-010)
 
 **Checkpoint**: Foundation ready - user story implementation can now begin in parallel
 
@@ -61,11 +61,11 @@ description: "Task list for Recipe Converter API implementation"
 
 ### Implementation for User Story 1
 
--   [ ] T013 [P] [US1] Implement URL extraction service in src/services/url_extractor.py using requests + beautifulsoup4 + readability-lxml (per research.md)
--   [ ] T014 [P] [US1] Implement Claude API client in src/services/claude_client.py using anthropic SDK (per research.md)
--   [ ] T015 [US1] Implement language validation in src/services/converter.py (validate against allowlist before processing per FR-001)
--   [ ] T016 [US1] Implement basic conversion orchestration in src/services/converter.py (URL extraction → Claude API → return response, no validation yet)
--   [ ] T017 [US1] Implement Lambda handler in src/api/handler.py for POST /convert endpoint (parse request, call converter, return response)
+-   [x] T013 [P] [US1] Implement URL extraction service in src/services/url_extractor.py using requests + beautifulsoup4 + readability-lxml (per research.md)
+-   [x] T014 [P] [US1] Implement Claude API client in src/services/claude_client.py using anthropic SDK (per research.md)
+-   [x] T015 [US1] Implement language validation in src/services/converter.py (validate against allowlist before processing per FR-001)
+-   [x] T016 [US1] Implement basic conversion orchestration in src/services/converter.py (URL extraction → Claude API → return response, no validation yet)
+-   [X] T017 [US1] Implement Lambda handler in src/api/handler.py for POST /convert endpoint (parse request, call converter, return response)
 -   [ ] T018 [US1] Add error handling for URL extraction failures in src/services/url_extractor.py (return structured error per FR-002)
 -   [ ] T019 [US1] Add error handling for LLM API failures in src/services/claude_client.py (return structured error immediately per FR-003)
 -   [ ] T020 [US1] Add logging for URL extraction, LLM calls, and conversion operations in src/services/converter.py
