@@ -15,6 +15,7 @@ pip install -r requirements-dev.txt
 2. **Set up environment variables:**
 
 **Option A: Using .env file (recommended for local testing):**
+
 ```bash
 # Copy example file
 cp .env.example .env
@@ -24,8 +25,57 @@ cp .env.example .env
 ```
 
 **Option B: Set environment variable directly:**
+
 ```bash
 export ANTHROPIC_API_KEY=your_api_key_here
+```
+
+## Running Locally
+
+### Option 1: Run as HTTP Server (Recommended)
+
+Start a local HTTP server that mimics the Lambda/API Gateway setup:
+
+```bash
+# Activate virtual environment
+source .venv/bin/activate
+
+# Install Flask (if not already installed)
+pip install flask
+
+# Set API key (or use .env file)
+export ANTHROPIC_API_KEY=your_api_key_here
+
+# Start the server
+python run_local.py
+```
+
+The server will start on `http://localhost:3000` (or set `PORT` env var to change).
+
+**Test with curl:**
+```bash
+curl -X POST http://localhost:3000/convert \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/recipe",
+    "id": "recipe-123",
+    "language": "en"
+  }'
+```
+
+**Test with Python requests:**
+```python
+import requests
+
+response = requests.post(
+    "http://localhost:3000/convert",
+    json={
+        "url": "https://example.com/recipe",
+        "id": "recipe-123",
+        "language": "en"
+    }
+)
+print(response.json())
 ```
 
 ## Testing Locally
