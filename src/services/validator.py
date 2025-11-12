@@ -100,3 +100,161 @@ def validate_indices(recipe_data: dict) -> List[ValidationError]:
         logger.info("Index validation passed")
 
     return errors
+
+
+def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
+    """
+    Validate tree structure: single root, single parents, no cycles (per FR-005).
+
+    Args:
+        recipe_data: Recipe data as dictionary
+
+    Returns:
+        List of ValidationError objects (empty if valid)
+    """
+    errors = []
+    steps = recipe_data.get("steps", [])
+
+    if not steps:
+        return errors
+
+    num_steps = len(steps)
+
+    # Build dependency graph and track in-degree
+    adjacency_list = [[] for _ in range(num_steps)]
+    in_degree = [0] * num_steps
+
+    for step_idx, step in enumerate(steps):
+        requires = step.get("requires", [])
+        for req_idx in requires:
+            if isinstance(req_idx, int) and 0 <= req_idx < num_steps:
+                adjacency_list[req_idx].append(step_idx)  # req_idx -> step_idx edge
+                in_degree[step_idx] += 1
+
+    # 1. Root Validation: Count steps with empty requires array (must be exactly 1)
+    root_count = sum(1 for step in steps if not step.get("requires", []))
+    if root_count == 0:
+        errors.append(
+            ValidationError(
+                type="NO_ROOT",
+                message="No root step found (no step has empty requires array)",
+                details={},
+            )
+        )
+    elif root_count > 1:
+        root_indices = [idx for idx, step in enumerate(steps) if not step.get("requires", [])]
+        errors.append(
+            ValidationError(
+                type="MULTIPLE_ROOTS",
+                message=f"Multiple root steps found: {root_indices}. Must have exactly one root.",
+                details={"root_indices": root_indices},
+            )
+        )
+
+    # 2. Parent Validation: Each step (except root) must appear in exactly one requires array
+    for step_idx in range(num_steps):
+        # Count how many steps reference this step in their requires array
+        reference_count = sum(1 for step in steps if step_idx in step.get("requires", []))
+        # Root can have 0 references, non-root must have exactly 1
+        is_root = not steps[step_idx].get("requires", [])
+        if not is_root and reference_count != 1:
+            if reference_count == 0:
+                # This step is not referenced by any other step, but it's not a root
+                # This means it's disconnected (handled by root validation or cycle detection)
+                pass
+            else:
+                # Multiple references = shared parent
+                referencing_steps = [
+                    idx for idx, step in enumerate(steps) if step_idx in step.get("requires", [])
+                ]
+                errors.append(
+                    ValidationError(
+                        type="SHARED_PARENT",
+                        message=f"Step {step_idx} appears in multiple requires arrays: {referencing_steps}. Each step must have a single parent.",
+                        details={
+                            "step_index": step_idx,
+                            "referencing_steps": referencing_steps,
+                        },
+                    )
+                )
+
+    # 3. Cycle Detection: Use DFS with recursion stack
+    visited = [False] * num_steps
+    rec_stack = [False] * num_steps
+
+    def has_cycle(node: int) -> bool:
+        """DFS to detect cycles."""
+        visited[node] = True
+        rec_stack[node] = True
+
+        for neighbor in adjacency_list[node]:
+            if not visited[neighbor]:
+                if has_cycle(neighbor):
+                    return True
+            elif rec_stack[neighbor]:
+                # Found back edge = cycle
+                return True
+
+        rec_stack[node] = False
+        return False
+
+    # Check for cycles starting from each unvisited node
+    for step_idx in range(num_steps):
+        if not visited[step_idx]:
+            if has_cycle(step_idx):
+                # Find the cycle path for error details
+                cycle_path = _find_cycle_path(step_idx, adjacency_list, num_steps)
+                errors.append(
+                    ValidationError(
+                        type="CYCLE_DETECTED",
+                        message=f"Dependency graph contains a cycle: {cycle_path}",
+                        details={"cycle_path": cycle_path},
+                    )
+                )
+                break  # One cycle error is enough
+
+    if errors:
+        logger.warning("Tree structure validation failed", extra={"error_count": len(errors)})
+    else:
+        logger.info("Tree structure validation passed")
+
+    return errors
+
+
+def _find_cycle_path(start_node: int, adjacency_list: List[List[int]], num_steps: int) -> List[int]:
+    """
+    Find a cycle path in the dependency graph (for error reporting).
+
+    Args:
+        start_node: Starting node for cycle detection
+        adjacency_list: Adjacency list representation of graph
+        num_steps: Total number of steps
+
+    Returns:
+        List of node indices forming a cycle
+    """
+    visited = [False] * num_steps
+    path = []
+
+    def dfs(node: int) -> bool:
+        """DFS to find cycle path."""
+        if visited[node]:
+            if node in path:
+                # Found cycle, extract cycle path from where node appears to end
+                cycle_start_idx = path.index(node)
+                path[:] = path[cycle_start_idx:] + [node]
+                return True
+            return False
+
+        visited[node] = True
+        path.append(node)
+
+        for neighbor in adjacency_list[node]:
+            if dfs(neighbor):
+                return True
+
+        path.pop()
+        return False
+
+    dfs(start_node)
+    return path
