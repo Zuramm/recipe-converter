@@ -30,8 +30,8 @@ description: "Task list for Recipe Converter API implementation"
 -   [x] T001 Create project structure per implementation plan in plan.md (src/models/, src/services/, src/api/, src/utils/, tests/unit/, tests/integration/, tests/fixtures/)
 -   [x] T002 Initialize Python 3.11+ project with requirements.txt (anthropic, pydantic, jsonschema, requests, beautifulsoup4, readability-lxml, pytest, pytest-asyncio)
 -   [x] T003 [P] Configure Serverless Framework with serverless.yml for AWS Lambda deployment
--   [X] T004 [P] Setup Python linting and formatting tools (black, flake8, mypy)
--   [ ] T005 [P] Create .env.example with ANTHROPIC_API_KEY placeholder
+-   [x] T004 [P] Setup Python linting and formatting tools (black, flake8, mypy)
+-   [X] T005 [P] Create .env.example with ANTHROPIC_API_KEY placeholder
 -   [ ] T006 [P] Load recipe.schema.json from repository root for validation
 
 ---
