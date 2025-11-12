@@ -118,13 +118,13 @@ description: "Task list for Recipe Converter API implementation"
 
 -   [x] T033 [P] Add comprehensive error handling for edge cases (extremely long/short recipes, missing required fields, encoding issues)
 -   [ ] T034 [P] Optimize performance to meet SC-002 (complete conversion within 30 seconds for 90% of requests)
--   [X] T035 [P] Add request/response logging with request IDs for observability
+-   [x] T035 [P] Add request/response logging with request IDs for observability
 -   [ ] T036 [P] Update API documentation to match contracts/openapi.yaml
 -   [ ] T037 [P] Add integration tests in tests/integration/test_api.py with mocked Claude API
--   [X] T038 [P] Add unit tests for validator in tests/unit/test_validator.py
--   [X] T039 [P] Add unit tests for URL extractor in tests/unit/test_url_extractor.py
--   [ ] T040 [P] Add unit tests for converter in tests/unit/test_converter.py
--   [X] T041 Create test fixtures in tests/fixtures/sample_recipes.json with valid and invalid recipe examples
+-   [x] T038 [P] Add unit tests for validator in tests/unit/test_validator.py
+-   [x] T039 [P] Add unit tests for URL extractor in tests/unit/test_url_extractor.py
+-   [X] T040 [P] Add unit tests for converter in tests/unit/test_converter.py
+-   [x] T041 Create test fixtures in tests/fixtures/sample_recipes.json with valid and invalid recipe examples
 -   [ ] T042 Run quickstart.md validation to ensure all steps work correctly
 -   [ ] T043 [P] Code cleanup and refactoring for maintainability
 -   [ ] T044 [P] Security hardening (input sanitization, timeout limits, rate limiting considerations)

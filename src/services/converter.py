@@ -159,7 +159,11 @@ def convert_recipe(
                 # Edge case: Invalid JSON from Claude
                 logger.error(
                     "Failed to parse Claude response as JSON",
-                    extra={"recipe_id": request.id, "attempt": attempt, "error": str(e)},
+                    extra={
+                        "recipe_id": request.id,
+                        "attempt": attempt,
+                        "error": str(e),
+                    },
                 )
                 last_validation_errors = [
                     ValidationError(
@@ -235,7 +239,11 @@ def convert_recipe(
                     # Edge case: Pydantic validation error (shouldn't happen after schema validation, but handle it)
                     logger.error(
                         "Failed to create Recipe object from validated data",
-                        extra={"recipe_id": request.id, "attempt": attempt, "error": str(e)},
+                        extra={
+                            "recipe_id": request.id,
+                            "attempt": attempt,
+                            "error": str(e),
+                        },
                     )
                     last_validation_errors = [
                         ValidationError(

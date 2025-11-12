@@ -102,7 +102,11 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
 
             logger.warning(
                 "Conversion request failed",
-                extra={"request_id": request_id, "error_code": error_code, "recipe_id": request.id},
+                extra={
+                    "request_id": request_id,
+                    "error_code": error_code,
+                    "recipe_id": request.id,
+                },
             )
             return {
                 "statusCode": status_code,

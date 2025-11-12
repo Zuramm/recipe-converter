@@ -61,7 +61,11 @@ def extract_recipe_content(url: str, timeout: int = 10, max_length: int = 100000
         if len(html_content) > max_length:
             logger.warning(
                 "HTML content is very long, truncating",
-                extra={"url": url, "length": len(html_content), "max_length": max_length},
+                extra={
+                    "url": url,
+                    "length": len(html_content),
+                    "max_length": max_length,
+                },
             )
             html_content = html_content[:max_length]
 
