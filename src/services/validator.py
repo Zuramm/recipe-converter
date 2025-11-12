@@ -50,3 +50,53 @@ def validate_json_schema(recipe_data: dict) -> List[ValidationError]:
                 details={"error": str(e)},
             )
         ]
+
+
+def validate_indices(recipe_data: dict) -> List[ValidationError]:
+    """
+    Validate that all requires indices are within bounds (per FR-006).
+
+    Args:
+        recipe_data: Recipe data as dictionary
+
+    Returns:
+        List of ValidationError objects (empty if valid)
+    """
+    errors = []
+    steps = recipe_data.get("steps", [])
+
+    if not steps:
+        return errors
+
+    num_steps = len(steps)
+
+    for step_idx, step in enumerate(steps):
+        requires = step.get("requires", [])
+        for req_idx in requires:
+            if not isinstance(req_idx, int):
+                errors.append(
+                    ValidationError(
+                        type="INVALID_INDEX",
+                        message=f"Step {step_idx} has non-integer index in requires array: {req_idx}",
+                        details={"step_index": step_idx, "invalid_index": req_idx},
+                    )
+                )
+            elif req_idx < 0 or req_idx >= num_steps:
+                errors.append(
+                    ValidationError(
+                        type="INVALID_INDEX",
+                        message=f"Step {step_idx} references invalid index {req_idx} (valid range: 0-{num_steps - 1})",
+                        details={
+                            "step_index": step_idx,
+                            "invalid_index": req_idx,
+                            "valid_range": [0, num_steps - 1],
+                        },
+                    )
+                )
+
+    if errors:
+        logger.warning("Index validation failed", extra={"error_count": len(errors)})
+    else:
+        logger.info("Index validation passed")
+
+    return errors
