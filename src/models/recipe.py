@@ -7,7 +7,9 @@ from pydantic import BaseModel, Field, HttpUrl
 class IngredientAmount(BaseModel):
     """Amount object for ingredient with value and unit."""
 
-    value: float = Field(..., gt=0, description="The numerical quantity of the ingredient")
+    value: float = Field(
+        ..., gt=0, description="The numerical quantity of the ingredient"
+    )
     unit: Literal["Piece", "Gram", "Liter"] = Field(
         ..., description="The unit of measure (Piece, Gram, or Liter only)"
     )
@@ -30,10 +32,11 @@ class Step(BaseModel):
     ingredients: List[Ingredient] = Field(
         ..., description="Array of ingredient objects used in this specific step"
     )
-    utensils: List[str] = Field(..., description="Array of tools/equipment needed for this step")
+    utensils: List[str] = Field(
+        ..., description="Array of tools/equipment needed for this step"
+    )
     requires: List[int] = Field(
         ...,
-        ge=0,
         description="Array of 0-based step indices that must be completed before this step",
     )
 
@@ -52,8 +55,12 @@ class Recipe(BaseModel):
         ...,
         description="Total cooking time including preparation in ISO 8601 duration format",
     )
-    sourceName: Optional[str] = Field(None, description="Name of the source (if available)")
-    sourceUrl: HttpUrl = Field(..., description="The provided source URL for the recipe")
+    sourceName: Optional[str] = Field(
+        None, description="Name of the source (if available)"
+    )
+    sourceUrl: HttpUrl = Field(
+        ..., description="The provided source URL for the recipe"
+    )
     ingredients: List[Ingredient] = Field(
         ...,
         description="Consolidated list of all unique ingredients used in the recipe",
