@@ -53,6 +53,7 @@ python run_local.py
 The server will start on `http://localhost:3000` (or set `PORT` env var to change).
 
 **Test with curl:**
+
 ```bash
 curl -X POST http://localhost:3000/convert \
   -H "Content-Type: application/json" \
@@ -64,6 +65,7 @@ curl -X POST http://localhost:3000/convert \
 ```
 
 **Test with Python requests:**
+
 ```python
 import requests
 
