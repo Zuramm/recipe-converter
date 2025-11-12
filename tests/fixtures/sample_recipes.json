@@ -1,0 +1,273 @@
+{
+  "valid_recipes": [
+    {
+      "id": "test-recipe-1",
+      "name": "Simple Pasta",
+      "description": "A simple pasta recipe",
+      "preparationDuration": "PT10M",
+      "cookingDuration": "PT20M",
+      "sourceUrl": "https://example.com/recipes/pasta",
+      "ingredients": [
+        {
+          "name": "pasta",
+          "amount": {
+            "value": 200,
+            "unit": "Gram"
+          }
+        },
+        {
+          "name": "salt",
+          "amount": null
+        }
+      ],
+      "steps": [
+        {
+          "title": "Boil",
+          "note": "until al dente",
+          "ingredients": [
+            {
+              "name": "pasta",
+              "amount": {
+                "value": 200,
+                "unit": "Gram"
+              }
+            },
+            {
+              "name": "salt",
+              "amount": null
+            }
+          ],
+          "utensils": ["pot", "stove"],
+          "requires": []
+        }
+      ]
+    },
+    {
+      "id": "test-recipe-2",
+      "name": "Complex Recipe with Dependencies",
+      "description": "A recipe with multiple steps and dependencies",
+      "preparationDuration": "PT15M",
+      "cookingDuration": "PT45M",
+      "sourceName": "Test Cookbook",
+      "sourceUrl": "https://example.com/recipes/complex",
+      "ingredients": [
+        {
+          "name": "onion",
+          "amount": {
+            "value": 1,
+            "unit": "Piece"
+          }
+        },
+        {
+          "name": "garlic",
+          "amount": {
+            "value": 2,
+            "unit": "Piece"
+          }
+        },
+        {
+          "name": "tomatoes",
+          "amount": {
+            "value": 400,
+            "unit": "Gram"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "title": "Prepare",
+          "note": "finely chopped",
+          "ingredients": [
+            {
+              "name": "onion",
+              "amount": {
+                "value": 1,
+                "unit": "Piece"
+              }
+            },
+            {
+              "name": "garlic",
+              "amount": {
+                "value": 2,
+                "unit": "Piece"
+              }
+            }
+          ],
+          "utensils": ["knife", "cutting board"],
+          "requires": []
+        },
+        {
+          "title": "Cook",
+          "note": "until soft",
+          "ingredients": [
+            {
+              "name": "onion",
+              "amount": {
+                "value": 1,
+                "unit": "Piece"
+              }
+            }
+          ],
+          "utensils": ["pan"],
+          "requires": [0]
+        },
+        {
+          "title": "Add",
+          "note": "and simmer",
+          "ingredients": [
+            {
+              "name": "tomatoes",
+              "amount": {
+                "value": 400,
+                "unit": "Gram"
+              }
+            }
+          ],
+          "utensils": ["pan"],
+          "requires": [1]
+        }
+      ]
+    }
+  ],
+  "invalid_recipes": [
+    {
+      "description": "Missing required field 'name'",
+      "recipe": {
+        "id": "invalid-1",
+        "description": "Missing name",
+        "preparationDuration": "PT10M",
+        "cookingDuration": "PT20M",
+        "sourceUrl": "https://example.com/recipe",
+        "ingredients": [],
+        "steps": []
+      }
+    },
+    {
+      "description": "Invalid index in requires array",
+      "recipe": {
+        "id": "invalid-2",
+        "name": "Test Recipe",
+        "description": "Has invalid index",
+        "preparationDuration": "PT10M",
+        "cookingDuration": "PT20M",
+        "sourceUrl": "https://example.com/recipe",
+        "ingredients": [],
+        "steps": [
+          {
+            "title": "Step 1",
+            "note": "First step",
+            "ingredients": [],
+            "utensils": [],
+            "requires": []
+          },
+          {
+            "title": "Step 2",
+            "note": "Second step",
+            "ingredients": [],
+            "utensils": [],
+            "requires": [5]
+          }
+        ]
+      }
+    },
+    {
+      "description": "Multiple roots (two steps with empty requires)",
+      "recipe": {
+        "id": "invalid-3",
+        "name": "Test Recipe",
+        "description": "Multiple roots",
+        "preparationDuration": "PT10M",
+        "cookingDuration": "PT20M",
+        "sourceUrl": "https://example.com/recipe",
+        "ingredients": [],
+        "steps": [
+          {
+            "title": "Step 1",
+            "note": "First root",
+            "ingredients": [],
+            "utensils": [],
+            "requires": []
+          },
+          {
+            "title": "Step 2",
+            "note": "Second root",
+            "ingredients": [],
+            "utensils": [],
+            "requires": []
+          }
+        ]
+      }
+    },
+    {
+      "description": "Cycle in dependency graph",
+      "recipe": {
+        "id": "invalid-4",
+        "name": "Test Recipe",
+        "description": "Has cycle",
+        "preparationDuration": "PT10M",
+        "cookingDuration": "PT20M",
+        "sourceUrl": "https://example.com/recipe",
+        "ingredients": [],
+        "steps": [
+          {
+            "title": "Step 1",
+            "note": "Depends on step 2",
+            "ingredients": [],
+            "utensils": [],
+            "requires": [1]
+          },
+          {
+            "title": "Step 2",
+            "note": "Depends on step 1",
+            "ingredients": [],
+            "utensils": [],
+            "requires": [0]
+          }
+        ]
+      }
+    },
+    {
+      "description": "Shared parent (step appears in multiple requires arrays)",
+      "recipe": {
+        "id": "invalid-5",
+        "name": "Test Recipe",
+        "description": "Shared parent",
+        "preparationDuration": "PT10M",
+        "cookingDuration": "PT20M",
+        "sourceUrl": "https://example.com/recipe",
+        "ingredients": [],
+        "steps": [
+          {
+            "title": "Step 1",
+            "note": "Root step",
+            "ingredients": [],
+            "utensils": [],
+            "requires": []
+          },
+          {
+            "title": "Step 2",
+            "note": "Depends on step 1",
+            "ingredients": [],
+            "utensils": [],
+            "requires": [0]
+          },
+          {
+            "title": "Step 3",
+            "note": "Also depends on step 1",
+            "ingredients": [],
+            "utensils": [],
+            "requires": [0]
+          },
+          {
+            "title": "Step 4",
+            "note": "Depends on both step 2 and step 3 (shared parent)",
+            "ingredients": [],
+            "utensils": [],
+            "requires": [1, 2]
+          }
+        ]
+      }
+    }
+  ]
+}
+
