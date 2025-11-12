@@ -66,9 +66,9 @@ description: "Task list for Recipe Converter API implementation"
 -   [x] T015 [US1] Implement language validation in src/services/converter.py (validate against allowlist before processing per FR-001)
 -   [x] T016 [US1] Implement basic conversion orchestration in src/services/converter.py (URL extraction → Claude API → return response, no validation yet)
 -   [X] T017 [US1] Implement Lambda handler in src/api/handler.py for POST /convert endpoint (parse request, call converter, return response)
--   [ ] T018 [US1] Add error handling for URL extraction failures in src/services/url_extractor.py (return structured error per FR-002)
--   [ ] T019 [US1] Add error handling for LLM API failures in src/services/claude_client.py (return structured error immediately per FR-003)
--   [ ] T020 [US1] Add logging for URL extraction, LLM calls, and conversion operations in src/services/converter.py
+-   [X] T018 [US1] Add error handling for URL extraction failures in src/services/url_extractor.py (return structured error per FR-002)
+-   [X] T019 [US1] Add error handling for LLM API failures in src/services/claude_client.py (return structured error immediately per FR-003)
+-   [X] T020 [US1] Add logging for URL extraction, LLM calls, and conversion operations in src/services/converter.py
 
 **Checkpoint**: At this point, User Story 1 should be fully functional for basic conversion (without validation). Can test independently with valid recipe URLs.
 
