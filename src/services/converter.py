@@ -78,7 +78,9 @@ def convert_recipe(
 
     # Extract recipe content from URL (only once, reused for all retries)
     try:
-        logger.info("Extracting recipe content from URL", extra={"recipe_id": request.id})
+        logger.info(
+            "Extracting recipe content from URL", extra={"recipe_id": request.id}
+        )
         recipe_text = extract_recipe_content(str(request.url))
 
         # Edge case: Validate recipe text length before processing
@@ -94,7 +96,9 @@ def convert_recipe(
             )
 
     except URLExtractionError as e:
-        logger.error("URL extraction failed", extra={"recipe_id": request.id, "error": str(e)})
+        logger.error(
+            "URL extraction failed", extra={"recipe_id": request.id, "error": str(e)}
+        )
         return create_url_extraction_error(str(request.url), str(e))
 
     # Retry loop: up to 3 retries, 4 total attempts (per FR-008)
@@ -130,7 +134,9 @@ def convert_recipe(
                 )
             else:
                 # Retry with validation feedback
-                validation_feedback = format_validation_errors_for_llm(last_validation_errors)
+                validation_feedback = format_validation_errors_for_llm(
+                    last_validation_errors
+                )
                 json_response = claude_client.convert_recipe_with_feedback(
                     recipe_text=recipe_text,
                     recipe_id=request.id,
@@ -191,7 +197,9 @@ def convert_recipe(
                 "steps",
                 "ingredients",
             ]
-            missing_fields = [field for field in required_fields if field not in recipe_data]
+            missing_fields = [
+                field for field in required_fields if field not in recipe_data
+            ]
             if missing_fields:
                 logger.warning(
                     "Recipe data missing required fields",
@@ -215,7 +223,9 @@ def convert_recipe(
                 continue
 
             # Validate recipe (per FR-004, FR-005, FR-006)
-            logger.info("Validating recipe", extra={"recipe_id": request.id, "attempt": attempt})
+            logger.info(
+                "Validating recipe", extra={"recipe_id": request.id, "attempt": attempt}
+            )
             validation_errors = []
 
             # JSON schema validation
@@ -280,7 +290,10 @@ def convert_recipe(
             if attempt == MAX_CONVERSION_ATTEMPTS:
                 logger.error(
                     "Max retries exceeded",
-                    extra={"recipe_id": request.id, "attempts": MAX_CONVERSION_ATTEMPTS},
+                    extra={
+                        "recipe_id": request.id,
+                        "attempts": MAX_CONVERSION_ATTEMPTS,
+                    },
                 )
                 return create_max_retries_exceeded_error(
                     MAX_CONVERSION_ATTEMPTS, last_validation_errors
@@ -288,7 +301,9 @@ def convert_recipe(
 
         except ClaudeAPIError as e:
             # LLM API errors are unrecoverable - return immediately (per FR-003)
-            logger.error("Claude API error", extra={"recipe_id": request.id, "error": str(e)})
+            logger.error(
+                "Claude API error", extra={"recipe_id": request.id, "error": str(e)}
+            )
             return create_llm_api_error(str(e))
         except json.JSONDecodeError as e:
             # This should not be reached due to earlier handling, but keep as fallback
@@ -317,7 +332,9 @@ def convert_recipe(
             return create_llm_api_error(f"Unexpected error: {str(e)}")
 
     # Should never reach here, but just in case
-    return create_max_retries_exceeded_error(MAX_CONVERSION_ATTEMPTS, last_validation_errors)
+    return create_max_retries_exceeded_error(
+        MAX_CONVERSION_ATTEMPTS, last_validation_errors
+    )
 
 
 def _extract_json_from_response(response_text: str) -> str:
@@ -384,7 +401,9 @@ def format_validation_errors_for_llm(validation_errors: List[ValidationError]) -
         error_msg = f"{i}. {error.type}: {error.message}"
         if error.details:
             # Add relevant details
-            details_str = ", ".join(f"{k}: {v}" for k, v in error.details.items() if v is not None)
+            details_str = ", ".join(
+                f"{k}: {v}" for k, v in error.details.items() if v is not None
+            )
             if details_str:
                 error_msg += f" ({details_str})"
         error_messages.append(error_msg)

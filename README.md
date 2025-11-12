@@ -135,44 +135,175 @@ print(response)
 
 ## Deployment
 
-### Using Serverless Framework
+### Prerequisites
 
-1. **Install Serverless Framework:**
+1. **AWS Account**: You need an AWS account with appropriate permissions
+2. **AWS CLI**: Install and configure AWS CLI
+3. **Node.js**: Required for Serverless Framework (v14+)
+4. **Python 3.11**: Already installed for development
+
+### Step 1: Install Serverless Framework
 
 ```bash
+# Install Serverless Framework globally
 npm install -g serverless
-npm install serverless-python-requirements
+
+# Install project dependencies (including serverless-python-requirements plugin)
+npm install
 ```
 
-2. **Configure AWS credentials:**
+### Step 2: Configure AWS Credentials
 
 ```bash
+# Configure AWS credentials (if not already done)
 aws configure
+
+# Or set environment variables
+export AWS_ACCESS_KEY_ID=your_access_key
+export AWS_SECRET_ACCESS_KEY=your_secret_key
+export AWS_DEFAULT_REGION=us-east-1
 ```
 
-3. **Deploy:**
+**Required AWS Permissions:**
+
+-   Lambda: Create/Update functions
+-   API Gateway: Create/Update APIs
+-   IAM: Create/Update roles and policies
+-   CloudFormation: Create/Update stacks
+-   S3: Create/Update buckets (for deployment artifacts)
+
+### Step 3: Set Environment Variables
+
+Set your Anthropic API key as an environment variable:
 
 ```bash
+export ANTHROPIC_API_KEY=your_anthropic_api_key_here
+```
+
+Or create a `.env` file (for local deployment testing):
+
+```bash
+ANTHROPIC_API_KEY=your_anthropic_api_key_here
+LOG_LEVEL=INFO
+```
+
+### Step 4: Deploy to AWS
+
+```bash
+# Deploy the service
 serverless deploy
+
+# Or deploy with verbose output
+serverless deploy --verbose
 ```
 
-4. **Get the endpoint URL:**
+**What happens during deployment:**
+
+1. Serverless Framework packages your Python code and dependencies
+2. Creates/updates AWS Lambda function
+3. Creates/updates API Gateway HTTP API
+4. Sets up IAM roles and permissions
+5. Configures environment variables
+
+### Step 5: Get Your Endpoint URL
 
 ```bash
+# Get deployment information
 serverless info
+
+# Or get just the endpoint URL
+serverless info --verbose | grep "POST"
 ```
 
-### Test deployed endpoint
+The output will show your API endpoint URL, something like:
+
+```
+https://abc123xyz.execute-api.us-east-1.amazonaws.com/convert
+```
+
+### Step 6: Test the Deployed Endpoint
 
 ```bash
+# Replace with your actual endpoint URL
 curl -X POST https://your-endpoint-url/convert \
   -H "Content-Type: application/json" \
   -d '{
-    "url": "https://example.com/recipe",
+    "url": "https://www.spicebar.de/rezepte/kuerbis-risotto-a-la-spicebar-289",
     "id": "recipe-123",
     "language": "en"
   }'
 ```
+
+### Step 7: View Logs
+
+```bash
+# View real-time logs
+serverless logs -f convert --tail
+
+# View recent logs
+serverless logs -f convert
+```
+
+### Additional Commands
+
+```bash
+# Remove the entire stack
+serverless remove
+
+# Deploy only the function (faster, for code changes)
+serverless deploy function -f convert
+
+# Check deployment status
+serverless info
+```
+
+### Environment Variables in Production
+
+The `serverless.yml` file is configured to use environment variables:
+
+-   `ANTHROPIC_API_KEY`: Your Anthropic API key (required)
+-   `LOG_LEVEL`: Logging level (default: INFO)
+
+You can override these during deployment:
+
+```bash
+ANTHROPIC_API_KEY=your_key LOG_LEVEL=DEBUG serverless deploy
+```
+
+Or set them in AWS Lambda console after deployment.
+
+### Troubleshooting
+
+**Issue: "serverless: command not found"**
+
+```bash
+npm install -g serverless
+```
+
+**Issue: "Access Denied" errors**
+
+-   Check AWS credentials: `aws sts get-caller-identity`
+-   Verify IAM permissions for Lambda, API Gateway, CloudFormation
+
+**Issue: "Module not found" errors**
+
+-   Ensure all dependencies are in `requirements.txt`
+-   Check that `serverless-python-requirements` plugin is installed
+
+**Issue: Timeout errors**
+
+-   Increase timeout in `serverless.yml` (currently 30 seconds)
+-   Check CloudWatch logs for detailed error messages
+
+### Cost Estimation
+
+For the free tier and low usage:
+
+-   **Lambda**: 1M free requests/month, 400,000 GB-seconds free
+-   **API Gateway**: 1M free requests/month (HTTP API)
+-   **CloudWatch Logs**: 5GB free/month
+
+Estimated cost for <100 recipes/day: **$0-2/month**
 
 ## Supported Languages
 
