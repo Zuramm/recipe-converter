@@ -32,7 +32,7 @@ description: "Task list for Recipe Converter API implementation"
 -   [x] T003 [P] Configure Serverless Framework with serverless.yml for AWS Lambda deployment
 -   [x] T004 [P] Setup Python linting and formatting tools (black, flake8, mypy)
 -   [X] T005 [P] Create .env.example with ANTHROPIC_API_KEY placeholder
--   [ ] T006 [P] Load recipe.schema.json from repository root for validation
+-   [X] T006 [P] Load recipe.schema.json from repository root for validation
 
 ---
 
