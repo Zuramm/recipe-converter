@@ -121,8 +121,8 @@ description: "Task list for Recipe Converter API implementation"
 -   [X] T035 [P] Add request/response logging with request IDs for observability
 -   [ ] T036 [P] Update API documentation to match contracts/openapi.yaml
 -   [ ] T037 [P] Add integration tests in tests/integration/test_api.py with mocked Claude API
--   [ ] T038 [P] Add unit tests for validator in tests/unit/test_validator.py
--   [ ] T039 [P] Add unit tests for URL extractor in tests/unit/test_url_extractor.py
+-   [X] T038 [P] Add unit tests for validator in tests/unit/test_validator.py
+-   [X] T039 [P] Add unit tests for URL extractor in tests/unit/test_url_extractor.py
 -   [ ] T040 [P] Add unit tests for converter in tests/unit/test_converter.py
 -   [X] T041 Create test fixtures in tests/fixtures/sample_recipes.json with valid and invalid recipe examples
 -   [ ] T042 Run quickstart.md validation to ensure all steps work correctly
