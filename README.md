@@ -14,16 +14,16 @@ pip install -r requirements-dev.txt
 
 2. **Set up environment variables:**
 
+**Option A: Using .env file (recommended for local testing):**
 ```bash
 # Copy example file
 cp .env.example .env
 
 # Edit .env and add your Anthropic API key
-export ANTHROPIC_API_KEY=your_api_key_here
+# The test script will automatically load from .env file
 ```
 
-Or set it directly:
-
+**Option B: Set environment variable directly:**
 ```bash
 export ANTHROPIC_API_KEY=your_api_key_here
 ```
