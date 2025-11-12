@@ -86,8 +86,8 @@ description: "Task list for Recipe Converter API implementation"
 -   [X] T022 [P] [US2] Implement index validation in src/services/validator.py (validate all requires indices are within bounds per FR-006)
 -   [X] T023 [US2] Implement tree structure validation in src/services/validator.py (single root, single parents, no cycles per FR-005 and data-model.md algorithm)
 -   [X] T024 [US2] Integrate validation into converter service in src/services/converter.py (validate LLM response before returning per FR-004, FR-005, FR-006)
--   [ ] T025 [US2] Implement validation error formatting for LLM feedback in src/services/converter.py (format errors per FR-007)
--   [ ] T026 [US2] Add logging for validation operations and errors in src/services/validator.py
+-   [X] T025 [US2] Implement validation error formatting for LLM feedback in src/services/converter.py (format errors per FR-007)
+-   [X] T026 [US2] Add logging for validation operations and errors in src/services/validator.py
 
 **Checkpoint**: At this point, User Stories 1 AND 2 should both work - conversion with validation. Invalid recipes are detected but not yet retried.
 
