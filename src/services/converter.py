@@ -1,6 +1,7 @@
 """Main conversion orchestration service."""
 
 import json
+import re
 from typing import Union
 
 from src.models.request import ConversionRequest
@@ -123,8 +124,6 @@ def _extract_json_from_response(response_text: str) -> str:
         ValueError: If no valid JSON found in response
     """
     # Try to find JSON code block (```json ... ```)
-    import re
-
     # Pattern to match JSON code blocks
     json_block_pattern = r"```(?:json)?\s*(\{.*?\})\s*```"
     match = re.search(json_block_pattern, response_text, re.DOTALL)
