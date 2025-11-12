@@ -1,0 +1,33 @@
+service: recipe-converter-api
+
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: python3.11
+  region: us-east-1
+  timeout: 30
+  memorySize: 512
+  environment:
+    ANTHROPIC_API_KEY: ${env:ANTHROPIC_API_KEY}
+    LOG_LEVEL: ${env:LOG_LEVEL, 'INFO'}
+  httpApi:
+    cors: true
+
+functions:
+  convert:
+    handler: src/api/handler.convert
+    events:
+      - httpApi:
+          path: /convert
+          method: post
+
+plugins:
+  - serverless-python-requirements
+
+custom:
+  pythonRequirements:
+    dockerizePip: false
+    zip: true
+    slim: true
+
