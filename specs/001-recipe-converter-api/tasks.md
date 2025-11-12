@@ -116,9 +116,9 @@ description: "Task list for Recipe Converter API implementation"
 
 **Purpose**: Improvements that affect multiple user stories
 
--   [X] T033 [P] Add comprehensive error handling for edge cases (extremely long/short recipes, missing required fields, encoding issues)
+-   [x] T033 [P] Add comprehensive error handling for edge cases (extremely long/short recipes, missing required fields, encoding issues)
 -   [ ] T034 [P] Optimize performance to meet SC-002 (complete conversion within 30 seconds for 90% of requests)
--   [ ] T035 [P] Add request/response logging with request IDs for observability
+-   [X] T035 [P] Add request/response logging with request IDs for observability
 -   [ ] T036 [P] Update API documentation to match contracts/openapi.yaml
 -   [ ] T037 [P] Add integration tests in tests/integration/test_api.py with mocked Claude API
 -   [ ] T038 [P] Add unit tests for validator in tests/unit/test_validator.py

@@ -1,6 +1,7 @@
 """Lambda handler for Recipe Converter API."""
 
 import json
+import uuid
 from typing import Any, Dict
 
 from src.models.request import ConversionRequest
@@ -24,6 +25,10 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     Returns:
         API Gateway response with status code and body
     """
+    # Generate request ID for observability
+    request_id = str(uuid.uuid4())
+    headers = {"Content-Type": "application/json", "X-Request-ID": request_id}
+
     try:
         # Parse request body
         if isinstance(event.get("body"), str):
@@ -31,11 +36,23 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         else:
             body = event.get("body", {})
 
+        logger.info(
+            "Received conversion request",
+            extra={
+                "request_id": request_id,
+                "url": body.get("url"),
+                "language": body.get("language"),
+            },
+        )
+
         # Create conversion request
         try:
             request = ConversionRequest(**body)
         except Exception as e:
-            logger.error("Invalid request format", extra={"error": str(e), "body": body})
+            logger.error(
+                "Invalid request format",
+                extra={"request_id": request_id, "error": str(e), "body": body},
+            )
             error_response = ErrorResponse(
                 error={
                     "code": "INVALID_REQUEST",
@@ -45,18 +62,26 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             )
             return {
                 "statusCode": 400,
-                "headers": {"Content-Type": "application/json"},
+                "headers": headers,
                 "body": error_response.model_dump_json(),
             }
 
         # Call converter
+        logger.info(
+            "Processing conversion request",
+            extra={"request_id": request_id, "recipe_id": request.id},
+        )
         result = convert_recipe(request)
 
         # Handle response
         if isinstance(result, ConversionResponse):
+            logger.info(
+                "Conversion request completed successfully",
+                extra={"request_id": request_id, "recipe_id": request.id},
+            )
             return {
                 "statusCode": 200,
-                "headers": {"Content-Type": "application/json"},
+                "headers": headers,
                 "body": result.model_dump_json(),
             }
         elif isinstance(result, ErrorResponse):
@@ -75,14 +100,21 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             else:
                 status_code = 422
 
+            logger.warning(
+                "Conversion request failed",
+                extra={"request_id": request_id, "error_code": error_code, "recipe_id": request.id},
+            )
             return {
                 "statusCode": status_code,
-                "headers": {"Content-Type": "application/json"},
+                "headers": headers,
                 "body": result.model_dump_json(),
             }
         else:
             # Unexpected response type
-            logger.error("Unexpected response type from converter", extra={"type": type(result)})
+            logger.error(
+                "Unexpected response type from converter",
+                extra={"request_id": request_id, "type": type(result)},
+            )
             error_response = ErrorResponse(
                 error={
                     "code": "INTERNAL_ERROR",
@@ -92,12 +124,16 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             )
             return {
                 "statusCode": 500,
-                "headers": {"Content-Type": "application/json"},
+                "headers": headers,
                 "body": error_response.model_dump_json(),
             }
 
     except Exception as e:
-        logger.error("Unexpected error in Lambda handler", extra={"error": str(e)}, exc_info=True)
+        logger.error(
+            "Unexpected error in Lambda handler",
+            extra={"request_id": request_id, "error": str(e)},
+            exc_info=True,
+        )
         error_response = ErrorResponse(
             error={
                 "code": "INTERNAL_ERROR",
@@ -107,6 +143,6 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         )
         return {
             "statusCode": 500,
-            "headers": {"Content-Type": "application/json"},
+            "headers": headers,
             "body": error_response.model_dump_json(),
         }
