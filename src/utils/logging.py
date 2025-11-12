@@ -25,9 +25,34 @@ class JSONFormatter(logging.Formatter):
         if record.exc_info:
             log_data["exception"] = self.formatException(record.exc_info)
 
-        # Add extra fields if present
-        if hasattr(record, "extra_fields"):
-            log_data.update(record.extra_fields)
+        # Add extra fields if present (from logger.info(..., extra={...}))
+        # Exclude standard LogRecord attributes
+        standard_attrs = {
+            "name",
+            "msg",
+            "args",
+            "created",
+            "filename",
+            "funcName",
+            "levelname",
+            "levelno",
+            "lineno",
+            "module",
+            "msecs",
+            "message",
+            "pathname",
+            "process",
+            "processName",
+            "relativeCreated",
+            "thread",
+            "threadName",
+            "exc_info",
+            "exc_text",
+            "stack_info",
+        }
+        extra_fields = {k: v for k, v in record.__dict__.items() if k not in standard_attrs}
+        if extra_fields:
+            log_data.update(extra_fields)
 
         return json.dumps(log_data)
 
@@ -46,9 +71,34 @@ class SimpleFormatter(logging.Formatter):
         # Format base message
         message = super().format(record)
 
-        # Add extra fields if present
-        if hasattr(record, "extra_fields") and record.extra_fields:
-            extra_str = " ".join(f"{k}={v}" for k, v in record.extra_fields.items())
+        # Add extra fields if present (from logger.info(..., extra={...}))
+        # Exclude standard LogRecord attributes
+        standard_attrs = {
+            "name",
+            "msg",
+            "args",
+            "created",
+            "filename",
+            "funcName",
+            "levelname",
+            "levelno",
+            "lineno",
+            "module",
+            "msecs",
+            "message",
+            "pathname",
+            "process",
+            "processName",
+            "relativeCreated",
+            "thread",
+            "threadName",
+            "exc_info",
+            "exc_text",
+            "stack_info",
+        }
+        extra_fields = {k: v for k, v in record.__dict__.items() if k not in standard_attrs}
+        if extra_fields:
+            extra_str = " ".join(f"{k}={v}" for k, v in extra_fields.items())
             message = f"{message} | {extra_str}"
 
         return message
