@@ -9,11 +9,17 @@ from src.models.response import ConversionResponse, ErrorResponse
 from src.models.recipe import Recipe
 from src.services.url_extractor import extract_recipe_content, URLExtractionError
 from src.services.claude_client import ClaudeClient, ClaudeAPIError
+from src.services.validator import (
+    validate_json_schema,
+    validate_indices,
+    validate_tree_structure,
+)
 from src.utils.config import is_language_supported, get_supported_languages
 from src.utils.errors import (
     create_invalid_language_error,
     create_url_extraction_error,
     create_llm_api_error,
+    create_validation_failed_error,
 )
 from src.utils.logging import get_logger
 
@@ -93,6 +99,34 @@ def convert_recipe(
         # Extract JSON from response - Claude may include analysis and JSON code block
         json_text = _extract_json_from_response(json_response)
         recipe_data = json.loads(json_text)
+
+        # Validate recipe (per FR-004, FR-005, FR-006)
+        logger.info("Validating recipe", extra={"recipe_id": request.id})
+        validation_errors = []
+
+        # JSON schema validation
+        schema_errors = validate_json_schema(recipe_data)
+        validation_errors.extend(schema_errors)
+
+        # Index validation (only if schema validation passed)
+        if not schema_errors:
+            index_errors = validate_indices(recipe_data)
+            validation_errors.extend(index_errors)
+
+            # Tree structure validation (only if index validation passed)
+            if not index_errors:
+                tree_errors = validate_tree_structure(recipe_data)
+                validation_errors.extend(tree_errors)
+
+        # If validation failed, return error (retry logic will be added in US3)
+        if validation_errors:
+            logger.warning(
+                "Recipe validation failed",
+                extra={"recipe_id": request.id, "error_count": len(validation_errors)},
+            )
+            return create_validation_failed_error(validation_errors)
+
+        # Create Recipe object from validated data
         recipe = Recipe(**recipe_data)
         logger.info("Recipe conversion successful", extra={"recipe_id": request.id})
         return ConversionResponse(recipe=recipe)
