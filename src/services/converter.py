@@ -20,7 +20,7 @@ from src.utils.errors import (
     create_invalid_language_error,
     create_url_extraction_error,
     create_llm_api_error,
-    create_validation_failed_error,
+    create_max_retries_exceeded_error,
 )
 from src.utils.logging import get_logger
 
@@ -51,7 +51,7 @@ def convert_recipe(
     request: ConversionRequest,
 ) -> Union[ConversionResponse, ErrorResponse]:
     """
-    Basic conversion orchestration: URL extraction → Claude API → return response (no validation yet).
+    Conversion orchestration with retry logic: URL extraction → Claude API → validation → retry if needed.
 
     Args:
         request: Conversion request with URL, ID, and language
@@ -73,7 +73,7 @@ def convert_recipe(
     if language_error:
         return language_error
 
-    # Extract recipe content from URL
+    # Extract recipe content from URL (only once, reused for all retries)
     try:
         logger.info("Extracting recipe content from URL", extra={"recipe_id": request.id})
         recipe_text = extract_recipe_content(str(request.url))
@@ -81,68 +81,138 @@ def convert_recipe(
         logger.error("URL extraction failed", extra={"recipe_id": request.id, "error": str(e)})
         return create_url_extraction_error(str(request.url), str(e))
 
-    # Call Claude API for conversion
-    try:
-        logger.info("Calling Claude API for conversion", extra={"recipe_id": request.id})
-        claude_client = ClaudeClient()
-        json_response = claude_client.convert_recipe(
-            recipe_text=recipe_text,
-            recipe_id=request.id,
-            url=str(request.url),
-            language=request.language,
-        )
-    except ClaudeAPIError as e:
-        logger.error("Claude API error", extra={"recipe_id": request.id, "error": str(e)})
-        return create_llm_api_error(str(e))
+    # Retry loop: up to 3 retries, 4 total attempts (per FR-008)
+    max_attempts = 4
+    claude_client = ClaudeClient()
+    conversation_history = []
+    last_validation_errors: List[ValidationError] = []
 
-    # Parse JSON response (extract JSON from code block if present)
-    try:
-        # Extract JSON from response - Claude may include analysis and JSON code block
-        json_text = _extract_json_from_response(json_response)
-        recipe_data = json.loads(json_text)
-
-        # Validate recipe (per FR-004, FR-005, FR-006)
-        logger.info("Validating recipe", extra={"recipe_id": request.id})
-        validation_errors = []
-
-        # JSON schema validation
-        schema_errors = validate_json_schema(recipe_data)
-        validation_errors.extend(schema_errors)
-
-        # Index validation (only if schema validation passed)
-        if not schema_errors:
-            index_errors = validate_indices(recipe_data)
-            validation_errors.extend(index_errors)
-
-            # Tree structure validation (only if index validation passed)
-            if not index_errors:
-                tree_errors = validate_tree_structure(recipe_data)
-                validation_errors.extend(tree_errors)
-
-        # If validation failed, return error (retry logic will be added in US3)
-        if validation_errors:
-            logger.warning(
-                "Recipe validation failed",
-                extra={"recipe_id": request.id, "error_count": len(validation_errors)},
+    for attempt in range(1, max_attempts + 1):
+        try:
+            logger.info(
+                "Claude API conversion attempt",
+                extra={"recipe_id": request.id, "attempt": attempt, "max_attempts": max_attempts},
             )
-            return create_validation_failed_error(validation_errors)
 
-        # Create Recipe object from validated data
-        recipe = Recipe(**recipe_data)
-        logger.info("Recipe conversion successful", extra={"recipe_id": request.id})
-        return ConversionResponse(recipe=recipe)
-    except json.JSONDecodeError as e:
-        logger.error(
-            "Failed to parse Claude API response as JSON",
-            extra={"recipe_id": request.id, "error": str(e)},
-        )
-        return create_llm_api_error(f"Invalid JSON response from Claude API: {str(e)}")
-    except Exception as e:
-        logger.error(
-            "Failed to create recipe from Claude API response",
-            extra={"recipe_id": request.id, "error": str(e)},
-        )
-        return create_llm_api_error(f"Failed to process Claude API response: {str(e)}")
+            # Call Claude API (with feedback if retrying)
+            if attempt == 1:
+                json_response = claude_client.convert_recipe(
+                    recipe_text=recipe_text,
+                    recipe_id=request.id,
+                    url=str(request.url),
+                    language=request.language,
+                )
+                # Store initial assistant response for conversation history
+                conversation_history.append(
+                    {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": json_response}],
+                    }
+                )
+            else:
+                # Retry with validation feedback
+                validation_feedback = format_validation_errors_for_llm(last_validation_errors)
+                json_response = claude_client.convert_recipe_with_feedback(
+                    recipe_text=recipe_text,
+                    recipe_id=request.id,
+                    url=str(request.url),
+                    language=request.language,
+                    conversation_history=conversation_history,
+                    validation_errors=validation_feedback,
+                )
+                # Add user feedback and assistant response to history
+                conversation_history.append(
+                    {
+                        "role": "user",
+                        "content": validation_feedback,
+                    }
+                )
+                conversation_history.append(
+                    {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": json_response}],
+                    }
+                )
+
+            # Parse JSON response
+            json_text = _extract_json_from_response(json_response)
+            recipe_data = json.loads(json_text)
+
+            # Validate recipe (per FR-004, FR-005, FR-006)
+            logger.info("Validating recipe", extra={"recipe_id": request.id, "attempt": attempt})
+            validation_errors = []
+
+            # JSON schema validation
+            schema_errors = validate_json_schema(recipe_data)
+            validation_errors.extend(schema_errors)
+
+            # Index validation (only if schema validation passed)
+            if not schema_errors:
+                index_errors = validate_indices(recipe_data)
+                validation_errors.extend(index_errors)
+
+                # Tree structure validation (only if index validation passed)
+                if not index_errors:
+                    tree_errors = validate_tree_structure(recipe_data)
+                    validation_errors.extend(tree_errors)
+
+            # If validation passed, return success
+            if not validation_errors:
+                recipe = Recipe(**recipe_data)
+                logger.info(
+                    "Recipe conversion successful",
+                    extra={"recipe_id": request.id, "attempt": attempt},
+                )
+                return ConversionResponse(recipe=recipe)
+
+            # Validation failed - log retry reason (per FR-013)
+            last_validation_errors = validation_errors
+            logger.warning(
+                "Recipe validation failed, will retry",
+                extra={
+                    "recipe_id": request.id,
+                    "attempt": attempt,
+                    "error_count": len(validation_errors),
+                    "errors": [e.type for e in validation_errors],
+                },
+            )
+
+            # If this was the last attempt, return max retries error
+            if attempt == max_attempts:
+                logger.error(
+                    "Max retries exceeded",
+                    extra={"recipe_id": request.id, "attempts": max_attempts},
+                )
+                return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
+
+        except ClaudeAPIError as e:
+            # LLM API errors are unrecoverable - return immediately (per FR-003)
+            logger.error("Claude API error", extra={"recipe_id": request.id, "error": str(e)})
+            return create_llm_api_error(str(e))
+        except json.JSONDecodeError as e:
+            logger.error(
+                "Failed to parse Claude API response as JSON",
+                extra={"recipe_id": request.id, "attempt": attempt, "error": str(e)},
+            )
+            # Treat JSON decode error as validation error for retry
+            last_validation_errors = [
+                ValidationError(
+                    type="JSON_SCHEMA_ERROR",
+                    message=f"Invalid JSON response: {str(e)}",
+                    details={"error": str(e)},
+                )
+            ]
+            if attempt == max_attempts:
+                return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
+        except Exception as e:
+            logger.error(
+                "Unexpected error during conversion",
+                extra={"recipe_id": request.id, "attempt": attempt, "error": str(e)},
+            )
+            return create_llm_api_error(f"Unexpected error: {str(e)}")
+
+    # Should never reach here, but just in case
+    return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
 
 
 def _extract_json_from_response(response_text: str) -> str:
