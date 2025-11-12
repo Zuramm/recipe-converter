@@ -47,7 +47,7 @@ description: "Task list for Recipe Converter API implementation"
 -   [X] T009 Create validation error model in src/models/validation.py (ValidationError per data-model.md)
 -   [X] T010 [P] Setup structured logging infrastructure in src/utils/logging.py with CloudWatch-compatible JSON format
 -   [X] T011 [P] Configure environment variable management for ANTHROPIC_API_KEY and language allowlist
--   [ ] T012 Create error response utilities in src/utils/errors.py for structured error formatting (per FR-010)
+-   [X] T012 Create error response utilities in src/utils/errors.py for structured error formatting (per FR-010)
 
 **Checkpoint**: Foundation ready - user story implementation can now begin in parallel
 
