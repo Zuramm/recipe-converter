@@ -46,7 +46,7 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             return {
                 "statusCode": 400,
                 "headers": {"Content-Type": "application/json"},
-                "body": json.dumps(error_response.model_dump()),
+                "body": error_response.model_dump_json(),
             }
 
         # Call converter
@@ -57,7 +57,7 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             return {
                 "statusCode": 200,
                 "headers": {"Content-Type": "application/json"},
-                "body": json.dumps(result.model_dump()),
+                "body": result.model_dump_json(),
             }
         elif isinstance(result, ErrorResponse):
             # Determine status code based on error type
@@ -78,7 +78,7 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             return {
                 "statusCode": status_code,
                 "headers": {"Content-Type": "application/json"},
-                "body": json.dumps(result.model_dump()),
+                "body": result.model_dump_json(),
             }
         else:
             # Unexpected response type
@@ -93,7 +93,7 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             return {
                 "statusCode": 500,
                 "headers": {"Content-Type": "application/json"},
-                "body": json.dumps(error_response.model_dump()),
+                "body": error_response.model_dump_json(),
             }
 
     except Exception as e:
@@ -108,5 +108,5 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         return {
             "statusCode": 500,
             "headers": {"Content-Type": "application/json"},
-            "body": json.dumps(error_response.model_dump()),
+            "body": error_response.model_dump_json(),
         }
