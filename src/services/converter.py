@@ -77,6 +77,19 @@ def convert_recipe(
     try:
         logger.info("Extracting recipe content from URL", extra={"recipe_id": request.id})
         recipe_text = extract_recipe_content(str(request.url))
+
+        # Edge case: Validate recipe text length before processing
+        if len(recipe_text) > 50000:
+            logger.warning(
+                "Recipe text is very long, may impact performance",
+                extra={"recipe_id": request.id, "length": len(recipe_text)},
+            )
+        if len(recipe_text) < 100:
+            logger.warning(
+                "Recipe text is very short, may not contain enough information",
+                extra={"recipe_id": request.id, "length": len(recipe_text)},
+            )
+
     except URLExtractionError as e:
         logger.error("URL extraction failed", extra={"recipe_id": request.id, "error": str(e)})
         return create_url_extraction_error(str(request.url), str(e))
@@ -140,7 +153,56 @@ def convert_recipe(
 
             # Parse JSON response
             json_text = _extract_json_from_response(json_response)
-            recipe_data = json.loads(json_text)
+            try:
+                recipe_data = json.loads(json_text)
+            except json.JSONDecodeError as e:
+                # Edge case: Invalid JSON from Claude
+                logger.error(
+                    "Failed to parse Claude response as JSON",
+                    extra={"recipe_id": request.id, "attempt": attempt, "error": str(e)},
+                )
+                last_validation_errors = [
+                    ValidationError(
+                        type="JSON_SCHEMA_ERROR",
+                        message=f"Invalid JSON response from Claude API: {str(e)}",
+                        details={"error": str(e), "response_preview": json_text[:200]},
+                    )
+                ]
+                if attempt == max_attempts:
+                    return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
+                continue
+
+            # Edge case: Check for missing required fields before validation
+            required_fields = [
+                "id",
+                "name",
+                "description",
+                "preparationDuration",
+                "cookingDuration",
+                "sourceUrl",
+                "steps",
+                "ingredients",
+            ]
+            missing_fields = [field for field in required_fields if field not in recipe_data]
+            if missing_fields:
+                logger.warning(
+                    "Recipe data missing required fields",
+                    extra={
+                        "recipe_id": request.id,
+                        "attempt": attempt,
+                        "missing_fields": missing_fields,
+                    },
+                )
+                last_validation_errors = [
+                    ValidationError(
+                        type="JSON_SCHEMA_ERROR",
+                        message=f"Missing required fields: {', '.join(missing_fields)}",
+                        details={"missing_fields": missing_fields},
+                    )
+                ]
+                if attempt == max_attempts:
+                    return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
+                continue
 
             # Validate recipe (per FR-004, FR-005, FR-006)
             logger.info("Validating recipe", extra={"recipe_id": request.id, "attempt": attempt})
@@ -162,12 +224,31 @@ def convert_recipe(
 
             # If validation passed, return success
             if not validation_errors:
-                recipe = Recipe(**recipe_data)
-                logger.info(
-                    "Recipe conversion successful",
-                    extra={"recipe_id": request.id, "attempt": attempt},
-                )
-                return ConversionResponse(recipe=recipe)
+                try:
+                    recipe = Recipe(**recipe_data)
+                    logger.info(
+                        "Recipe conversion successful",
+                        extra={"recipe_id": request.id, "attempt": attempt},
+                    )
+                    return ConversionResponse(recipe=recipe)
+                except Exception as e:
+                    # Edge case: Pydantic validation error (shouldn't happen after schema validation, but handle it)
+                    logger.error(
+                        "Failed to create Recipe object from validated data",
+                        extra={"recipe_id": request.id, "attempt": attempt, "error": str(e)},
+                    )
+                    last_validation_errors = [
+                        ValidationError(
+                            type="JSON_SCHEMA_ERROR",
+                            message=f"Failed to create recipe object: {str(e)}",
+                            details={"error": str(e)},
+                        )
+                    ]
+                    if attempt == max_attempts:
+                        return create_max_retries_exceeded_error(
+                            max_attempts, last_validation_errors
+                        )
+                    continue
 
             # Validation failed - log retry reason (per FR-013)
             last_validation_errors = validation_errors
@@ -194,6 +275,7 @@ def convert_recipe(
             logger.error("Claude API error", extra={"recipe_id": request.id, "error": str(e)})
             return create_llm_api_error(str(e))
         except json.JSONDecodeError as e:
+            # This should not be reached due to earlier handling, but keep as fallback
             logger.error(
                 "Failed to parse Claude API response as JSON",
                 extra={"recipe_id": request.id, "attempt": attempt, "error": str(e)},
@@ -208,6 +290,7 @@ def convert_recipe(
             ]
             if attempt == max_attempts:
                 return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
+            continue
         except Exception as e:
             logger.error(
                 "Unexpected error during conversion",

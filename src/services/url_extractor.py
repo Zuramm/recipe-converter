@@ -15,13 +15,14 @@ class URLExtractionError(Exception):
     pass
 
 
-def extract_recipe_content(url: str, timeout: int = 10) -> str:
+def extract_recipe_content(url: str, timeout: int = 10, max_length: int = 100000) -> str:
     """
     Extract recipe text content from URL using readability-lxml.
 
     Args:
         url: Recipe URL to extract content from
         timeout: Request timeout in seconds (default: 10)
+        max_length: Maximum content length in characters (default: 100000)
 
     Returns:
         Extracted recipe text content
@@ -43,16 +44,47 @@ def extract_recipe_content(url: str, timeout: int = 10) -> str:
                 f"URL does not contain HTML content. Content-Type: {content_type}"
             )
 
+        # Handle encoding issues
+        try:
+            # Try to detect encoding from response
+            response.encoding = response.apparent_encoding or "utf-8"
+            html_content = response.text
+        except (UnicodeDecodeError, LookupError) as e:
+            logger.warning(
+                "Encoding detection failed, using utf-8 with errors='replace'",
+                extra={"url": url, "error": str(e)},
+            )
+            response.encoding = "utf-8"
+            html_content = response.content.decode("utf-8", errors="replace")
+
+        # Check content length before processing
+        if len(html_content) > max_length:
+            logger.warning(
+                "HTML content is very long, truncating",
+                extra={"url": url, "length": len(html_content), "max_length": max_length},
+            )
+            html_content = html_content[:max_length]
+
         # Use readability to extract main content
-        doc = Document(response.text)
+        doc = Document(html_content)
         readable_html = doc.summary()
 
         # Parse readable content and extract text
         readable_soup = BeautifulSoup(readable_html, "html.parser")
         text_content = readable_soup.get_text(separator="\n", strip=True)
 
+        # Validate content length (edge case: extremely short content)
         if not text_content or len(text_content.strip()) < 50:
-            raise URLExtractionError("Extracted content is too short or empty")
+            raise URLExtractionError(
+                "Extracted content is too short or empty (minimum 50 characters required)"
+            )
+
+        # Edge case: extremely long content (warn but allow)
+        if len(text_content) > 50000:
+            logger.warning(
+                "Extracted content is very long",
+                extra={"url": url, "length": len(text_content)},
+            )
 
         logger.info(
             "Successfully extracted content from URL",
