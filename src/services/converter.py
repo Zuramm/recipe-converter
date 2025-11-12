@@ -26,6 +26,9 @@ from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
+# Constants
+MAX_CONVERSION_ATTEMPTS = 4  # Initial attempt + 3 retries (per FR-008)
+
 
 def validate_language(language: str) -> ErrorResponse | None:
     """
@@ -95,19 +98,18 @@ def convert_recipe(
         return create_url_extraction_error(str(request.url), str(e))
 
     # Retry loop: up to 3 retries, 4 total attempts (per FR-008)
-    max_attempts = 4
     claude_client = ClaudeClient()
     conversation_history = []
     last_validation_errors: List[ValidationError] = []
 
-    for attempt in range(1, max_attempts + 1):
+    for attempt in range(1, MAX_CONVERSION_ATTEMPTS + 1):
         try:
             logger.info(
                 "Claude API conversion attempt",
                 extra={
                     "recipe_id": request.id,
                     "attempt": attempt,
-                    "max_attempts": max_attempts,
+                    "max_attempts": MAX_CONVERSION_ATTEMPTS,
                 },
             )
 
@@ -172,8 +174,10 @@ def convert_recipe(
                         details={"error": str(e), "response_preview": json_text[:200]},
                     )
                 ]
-                if attempt == max_attempts:
-                    return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
+                if attempt == MAX_CONVERSION_ATTEMPTS:
+                    return create_max_retries_exceeded_error(
+                        MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                    )
                 continue
 
             # Edge case: Check for missing required fields before validation
@@ -204,8 +208,10 @@ def convert_recipe(
                         details={"missing_fields": missing_fields},
                     )
                 ]
-                if attempt == max_attempts:
-                    return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
+                if attempt == MAX_CONVERSION_ATTEMPTS:
+                    return create_max_retries_exceeded_error(
+                        MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                    )
                 continue
 
             # Validate recipe (per FR-004, FR-005, FR-006)
@@ -252,10 +258,10 @@ def convert_recipe(
                             details={"error": str(e)},
                         )
                     ]
-                    if attempt == max_attempts:
-                        return create_max_retries_exceeded_error(
-                            max_attempts, last_validation_errors
-                        )
+                if attempt == MAX_CONVERSION_ATTEMPTS:
+                    return create_max_retries_exceeded_error(
+                        MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                    )
                     continue
 
             # Validation failed - log retry reason (per FR-013)
@@ -271,12 +277,14 @@ def convert_recipe(
             )
 
             # If this was the last attempt, return max retries error
-            if attempt == max_attempts:
+            if attempt == MAX_CONVERSION_ATTEMPTS:
                 logger.error(
                     "Max retries exceeded",
-                    extra={"recipe_id": request.id, "attempts": max_attempts},
+                    extra={"recipe_id": request.id, "attempts": MAX_CONVERSION_ATTEMPTS},
                 )
-                return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
+                return create_max_retries_exceeded_error(
+                    MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                )
 
         except ClaudeAPIError as e:
             # LLM API errors are unrecoverable - return immediately (per FR-003)
@@ -296,8 +304,10 @@ def convert_recipe(
                     details={"error": str(e)},
                 )
             ]
-            if attempt == max_attempts:
-                return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
+            if attempt == MAX_CONVERSION_ATTEMPTS:
+                return create_max_retries_exceeded_error(
+                    MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                )
             continue
         except Exception as e:
             logger.error(
@@ -307,7 +317,7 @@ def convert_recipe(
             return create_llm_api_error(f"Unexpected error: {str(e)}")
 
     # Should never reach here, but just in case
-    return create_max_retries_exceeded_error(max_attempts, last_validation_errors)
+    return create_max_retries_exceeded_error(MAX_CONVERSION_ATTEMPTS, last_validation_errors)
 
 
 def _extract_json_from_response(response_text: str) -> str:
@@ -354,19 +364,21 @@ def format_validation_errors_for_llm(validation_errors: List[ValidationError]) -
     """
     Format validation errors for LLM feedback (per FR-007).
 
+    Converts validation errors into a human-readable format that can be fed back
+    to Claude API to help it correct the recipe structure.
+
     Args:
-        validation_errors: List of validation errors
+        validation_errors: List of validation errors to format
 
     Returns:
-        Formatted error message string for LLM
+        Formatted error message string for LLM, or empty string if no errors
     """
     if not validation_errors:
         return ""
 
-    error_messages = []
-    error_messages.append(
+    error_messages = [
         "The recipe conversion has the following validation errors that need to be fixed:\n"
-    )
+    ]
 
     for i, error in enumerate(validation_errors, 1):
         error_msg = f"{i}. {error.type}: {error.message}"
