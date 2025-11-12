@@ -2,11 +2,12 @@
 
 import json
 import re
-from typing import Union
+from typing import List, Union
 
 from src.models.request import ConversionRequest
 from src.models.response import ConversionResponse, ErrorResponse
 from src.models.recipe import Recipe
+from src.models.validation import ValidationError
 from src.services.url_extractor import extract_recipe_content, URLExtractionError
 from src.services.claude_client import ClaudeClient, ClaudeAPIError
 from src.services.validator import (
@@ -182,3 +183,37 @@ def _extract_json_from_response(response_text: str) -> str:
         return response_text
     except json.JSONDecodeError:
         raise ValueError("No valid JSON found in Claude API response")
+
+
+def format_validation_errors_for_llm(validation_errors: List[ValidationError]) -> str:
+    """
+    Format validation errors for LLM feedback (per FR-007).
+
+    Args:
+        validation_errors: List of validation errors
+
+    Returns:
+        Formatted error message string for LLM
+    """
+    if not validation_errors:
+        return ""
+
+    error_messages = []
+    error_messages.append(
+        "The recipe conversion has the following validation errors that need to be fixed:\n"
+    )
+
+    for i, error in enumerate(validation_errors, 1):
+        error_msg = f"{i}. {error.type}: {error.message}"
+        if error.details:
+            # Add relevant details
+            details_str = ", ".join(f"{k}: {v}" for k, v in error.details.items() if v is not None)
+            if details_str:
+                error_msg += f" ({details_str})"
+        error_messages.append(error_msg)
+
+    error_messages.append(
+        "\nPlease correct these errors and return a valid recipe JSON that passes all validation checks."
+    )
+
+    return "\n".join(error_messages)
