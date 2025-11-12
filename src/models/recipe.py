@@ -45,7 +45,8 @@ class Recipe(BaseModel):
     name: str = Field(..., description="The name of the recipe")
     description: str = Field(..., description="A brief description of the recipe")
     preparationDuration: str = Field(
-        ..., description="Active working time in ISO 8601 duration format (e.g., 'PT10M')"
+        ...,
+        description="Active working time in ISO 8601 duration format (e.g., 'PT10M')",
     )
     cookingDuration: str = Field(
         ...,
@@ -54,7 +55,8 @@ class Recipe(BaseModel):
     sourceName: Optional[str] = Field(None, description="Name of the source (if available)")
     sourceUrl: HttpUrl = Field(..., description="The provided source URL for the recipe")
     ingredients: List[Ingredient] = Field(
-        ..., description="Consolidated list of all unique ingredients used in the recipe"
+        ...,
+        description="Consolidated list of all unique ingredients used in the recipe",
     )
     steps: List[Step] = Field(
         ..., description="Array of step objects outlining the cooking process"

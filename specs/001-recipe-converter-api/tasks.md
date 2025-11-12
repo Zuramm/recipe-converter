@@ -65,10 +65,10 @@ description: "Task list for Recipe Converter API implementation"
 -   [x] T014 [P] [US1] Implement Claude API client in src/services/claude_client.py using anthropic SDK (per research.md)
 -   [x] T015 [US1] Implement language validation in src/services/converter.py (validate against allowlist before processing per FR-001)
 -   [x] T016 [US1] Implement basic conversion orchestration in src/services/converter.py (URL extraction → Claude API → return response, no validation yet)
--   [X] T017 [US1] Implement Lambda handler in src/api/handler.py for POST /convert endpoint (parse request, call converter, return response)
--   [X] T018 [US1] Add error handling for URL extraction failures in src/services/url_extractor.py (return structured error per FR-002)
--   [X] T019 [US1] Add error handling for LLM API failures in src/services/claude_client.py (return structured error immediately per FR-003)
--   [X] T020 [US1] Add logging for URL extraction, LLM calls, and conversion operations in src/services/converter.py
+-   [x] T017 [US1] Implement Lambda handler in src/api/handler.py for POST /convert endpoint (parse request, call converter, return response)
+-   [x] T018 [US1] Add error handling for URL extraction failures in src/services/url_extractor.py (return structured error per FR-002)
+-   [x] T019 [US1] Add error handling for LLM API failures in src/services/claude_client.py (return structured error immediately per FR-003)
+-   [x] T020 [US1] Add logging for URL extraction, LLM calls, and conversion operations in src/services/converter.py
 
 **Checkpoint**: At this point, User Story 1 should be fully functional for basic conversion (without validation). Can test independently with valid recipe URLs.
 
@@ -82,12 +82,12 @@ description: "Task list for Recipe Converter API implementation"
 
 ### Implementation for User Story 2
 
--   [X] T021 [P] [US2] Implement JSON schema validation in src/services/validator.py using jsonschema library (validate against recipe.schema.json per FR-004)
--   [X] T022 [P] [US2] Implement index validation in src/services/validator.py (validate all requires indices are within bounds per FR-006)
--   [X] T023 [US2] Implement tree structure validation in src/services/validator.py (single root, single parents, no cycles per FR-005 and data-model.md algorithm)
--   [X] T024 [US2] Integrate validation into converter service in src/services/converter.py (validate LLM response before returning per FR-004, FR-005, FR-006)
--   [X] T025 [US2] Implement validation error formatting for LLM feedback in src/services/converter.py (format errors per FR-007)
--   [X] T026 [US2] Add logging for validation operations and errors in src/services/validator.py
+-   [x] T021 [P] [US2] Implement JSON schema validation in src/services/validator.py using jsonschema library (validate against recipe.schema.json per FR-004)
+-   [x] T022 [P] [US2] Implement index validation in src/services/validator.py (validate all requires indices are within bounds per FR-006)
+-   [x] T023 [US2] Implement tree structure validation in src/services/validator.py (single root, single parents, no cycles per FR-005 and data-model.md algorithm)
+-   [x] T024 [US2] Integrate validation into converter service in src/services/converter.py (validate LLM response before returning per FR-004, FR-005, FR-006)
+-   [x] T025 [US2] Implement validation error formatting for LLM feedback in src/services/converter.py (format errors per FR-007)
+-   [x] T026 [US2] Add logging for validation operations and errors in src/services/validator.py
 
 **Checkpoint**: At this point, User Stories 1 AND 2 should both work - conversion with validation. Invalid recipes are detected but not yet retried.
 
@@ -101,12 +101,12 @@ description: "Task list for Recipe Converter API implementation"
 
 ### Implementation for User Story 3
 
--   [X] T027 [US3] Implement retry loop with conversation history in src/services/converter.py (up to 3 retries, 4 total attempts per FR-008)
--   [X] T028 [US3] Implement error feedback mechanism in src/services/claude_client.py (feed validation errors to LLM as user messages per FR-007)
--   [X] T029 [US3] Add retry attempt tracking and logging in src/services/converter.py (log reason for each retry per FR-013)
--   [X] T030 [US3] Implement max retries exceeded error handling in src/services/converter.py (return structured error per FR-010)
--   [X] T031 [US3] Update Lambda handler in src/api/handler.py to handle retry logic and max retries errors
--   [X] T032 [US3] Add comprehensive error response handling for all error codes (INVALID_LANGUAGE, URL_EXTRACTION_FAILED, LLM_API_ERROR, VALIDATION_FAILED, MAX_RETRIES_EXCEEDED)
+-   [x] T027 [US3] Implement retry loop with conversation history in src/services/converter.py (up to 3 retries, 4 total attempts per FR-008)
+-   [x] T028 [US3] Implement error feedback mechanism in src/services/claude_client.py (feed validation errors to LLM as user messages per FR-007)
+-   [x] T029 [US3] Add retry attempt tracking and logging in src/services/converter.py (log reason for each retry per FR-013)
+-   [x] T030 [US3] Implement max retries exceeded error handling in src/services/converter.py (return structured error per FR-010)
+-   [x] T031 [US3] Update Lambda handler in src/api/handler.py to handle retry logic and max retries errors
+-   [x] T032 [US3] Add comprehensive error response handling for all error codes (INVALID_LANGUAGE, URL_EXTRACTION_FAILED, LLM_API_ERROR, VALIDATION_FAILED, MAX_RETRIES_EXCEEDED)
 
 **Checkpoint**: All user stories should now be independently functional. Complete conversion flow with validation and retries is working.
 

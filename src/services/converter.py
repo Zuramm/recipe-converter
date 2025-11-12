@@ -91,7 +91,11 @@ def convert_recipe(
         try:
             logger.info(
                 "Claude API conversion attempt",
-                extra={"recipe_id": request.id, "attempt": attempt, "max_attempts": max_attempts},
+                extra={
+                    "recipe_id": request.id,
+                    "attempt": attempt,
+                    "max_attempts": max_attempts,
+                },
             )
 
             # Call Claude API (with feedback if retrying)
