@@ -51,7 +51,7 @@ def main():
     else:
         # Default test request
         request_body = {
-            "url": "https://www.allrecipes.com/recipe/213742/cheesy-ham-and-hash-brown-casserole/",
+            "url": "https://www.spicebar.de/rezepte/kuerbis-risotto-a-la-spicebar-289",
             "id": "test-recipe-1",
             "language": "en",
         }
