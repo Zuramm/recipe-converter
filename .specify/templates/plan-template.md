@@ -29,9 +29,20 @@
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+_GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 
-[Gates determined based on constitution file]
+Verify compliance with Recipe Converter API Constitution principles:
+
+-   **Simplicity First**: Is this the simplest solution that works? Any complexity justified?
+-   **AI-Native Development**: Can Claude assist with implementation? Are patterns AI-friendly?
+-   **Fail Fast**: Can we validate quickly? Is iteration plan realistic?
+-   **Observable**: Are all operations loggable? Is debugging plan clear?
+-   **Type Safety**: Are TypeScript types and Zod schemas planned for all data structures?
+-   **Technical Constraints**: Budget <$5/month? Serverless only? Single-user scale sufficient?
+-   **Decision Framework**: Does solution meet all 5 priority criteria?
+-   **Non-Goals**: Are we avoiding out-of-scope features (multi-tenancy, HA, complex retries, etc.)?
+
+**Violations**: If any principle cannot be met, document in Complexity Tracking table below with justification.
 
 ## Project Structure
 
@@ -48,6 +59,7 @@ specs/[###-feature]/
 ```
 
 ### Source Code (repository root)
+
 <!--
   ACTION REQUIRED: Replace the placeholder tree below with the concrete layout
   for this feature. Delete unused options and expand the chosen structure with
@@ -98,7 +110,7 @@ directories captured above]
 
 > **Fill ONLY if Constitution Check has violations that must be justified**
 
-| Violation | Why Needed | Simpler Alternative Rejected Because |
-|-----------|------------|-------------------------------------|
-| [e.g., 4th project] | [current need] | [why 3 projects insufficient] |
-| [e.g., Repository pattern] | [specific problem] | [why direct DB access insufficient] |
+| Violation                  | Why Needed         | Simpler Alternative Rejected Because |
+| -------------------------- | ------------------ | ------------------------------------ |
+| [e.g., 4th project]        | [current need]     | [why 3 projects insufficient]        |
+| [e.g., Repository pattern] | [specific problem] | [why direct DB access insufficient]  |

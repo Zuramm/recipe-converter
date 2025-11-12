@@ -1,50 +1,122 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report:
+Version change: N/A → 1.0.0 (initial constitution)
+Modified principles: N/A (new)
+Added sections: Core Principles (5), Technical Constraints, Decision Framework, Non-Goals, Governance
+Removed sections: N/A
+Templates requiring updates:
+  ✅ plan-template.md - Constitution Check section references will align with new principles
+  ✅ spec-template.md - No direct constitution references, compatible
+  ✅ tasks-template.md - No direct constitution references, compatible
+Follow-up TODOs: None
+-->
+
+# Recipe Converter API Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Simplicity First
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+Choose the simplest solution that works. Avoid over-engineering. When choosing between options, prioritize solutions that are easy to understand, debug, and modify. Complexity must be justified with clear benefits. YAGNI (You Aren't Gonna Need It) principles apply.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+**Rationale**: For a single-user, personal testing project, simplicity enables faster iteration, easier debugging, and lower maintenance burden. Complex architectures add unnecessary overhead.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. AI-Native Development
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+Leverage Claude heavily for code generation, testing, and documentation. Use AI assistance for boilerplate generation, schema creation, test fixture generation, debugging validation errors, and prompt optimization. AI tools are first-class development resources.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+**Rationale**: AI assistance accelerates development and reduces manual work, aligning with the project's goal of rapid iteration and personal testing.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. Fail Fast
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+Quick validation over perfect architecture. Iterate based on real usage. Prefer rapid feedback loops and early error detection over comprehensive upfront design. Validate assumptions quickly through implementation and testing.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+**Rationale**: For personal testing at low scale, fast iteration provides more value than perfect architecture. Real usage data informs better decisions than theoretical design.
+
+### IV. Observable
+
+Every operation must be loggable and debuggable. All API calls, validation steps, and errors must produce structured logs. Use console logging for development and ensure logs are accessible in production (Vercel logs or CloudWatch). Track processing times, validation failure rates, and common error patterns.
+
+**Rationale**: Debugging is critical for a single-developer project. Comprehensive logging enables quick problem identification and resolution without complex debugging tools.
+
+### V. Type Safety
+
+Use TypeScript type hints and Zod schemas to catch errors early. All API responses, request bodies, and internal data structures must have explicit types. Validation schemas must be defined with Zod and used for runtime validation.
+
+**Rationale**: Type safety prevents runtime errors and enables better IDE support. For a project leveraging AI code generation, strong types help ensure correctness.
+
+## Technical Constraints
+
+### Budget
+
+Free/minimal cost for personal testing. Total monthly cost target: <$5. Prefer free tiers of services (Vercel free tier, minimal Claude API usage).
+
+### Scale
+
+Single user, <100 recipes/day. Architecture must support this scale efficiently but need not scale beyond it.
+
+### Performance
+
+Response within 30 seconds acceptable. Serverless function timeout of 30 seconds is sufficient. No need for sub-second response times.
+
+### Infrastructure
+
+Serverless only (no container orchestration). Use Vercel Serverless Functions or AWS Lambda + API Gateway. No Kubernetes, Docker orchestration, or long-running services.
+
+### Dependencies
+
+Minimize external services. No Redis, no queue systems, no complex infrastructure. Prefer direct API calls and simple state management.
+
+## Decision Framework
+
+When choosing between options, prioritize in this order:
+
+1. **Does it work for single-user testing?** - Solution must function correctly for personal use case.
+
+2. **Can I understand and debug it alone?** - Code must be readable and debuggable by a single developer.
+
+3. **Can Claude help me build/modify it?** - Prefer solutions that AI can assist with for faster development.
+
+4. **Is the cost near zero?** - Free tiers and minimal-cost options are preferred.
+
+5. **Can I deploy it in <10 minutes?** - Deployment complexity should be minimal.
+
+## Non-Goals (Out of Scope)
+
+The following are explicitly out of scope for this project:
+
+-   Multi-tenancy or user authentication
+-   High availability or load balancing
+-   Complex retry mechanisms (simple single retry is acceptable)
+-   Real-time WebSocket updates
+-   Image preprocessing/OCR optimization
+-   Recipe recommendation engine
+
+**Rationale**: These features add complexity without providing value for the single-user, personal testing use case. Focus remains on core recipe conversion functionality.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This constitution supersedes all other development practices and guidelines. All code, architecture decisions, and feature additions must comply with these principles.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+### Amendment Procedure
+
+-   Amendments require documentation of rationale and impact assessment
+-   Version must increment according to semantic versioning:
+    -   **MAJOR**: Backward incompatible governance/principle removals or redefinitions
+    -   **MINOR**: New principle/section added or materially expanded guidance
+    -   **PATCH**: Clarifications, wording, typo fixes, non-semantic refinements
+-   All amendments must include a Sync Impact Report documenting changes to dependent templates and artifacts
+
+### Compliance Review
+
+-   All implementation plans must include a "Constitution Check" section verifying compliance
+-   Violations of principles must be explicitly justified in complexity tracking tables
+-   When principles conflict, Simplicity First takes precedence, followed by the Decision Framework order
+
+### Development Guidance
+
+-   Use project specification documents for detailed technical requirements
+-   Reference this constitution when making architectural decisions
+-   When in doubt, choose the simpler option that still meets functional requirements
+
+**Version**: 1.0.0 | **Ratified**: 2025-01-27 | **Last Amended**: 2025-01-27
