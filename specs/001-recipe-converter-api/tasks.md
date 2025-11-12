@@ -120,7 +120,7 @@ description: "Task list for Recipe Converter API implementation"
 -   [ ] T034 [P] Optimize performance to meet SC-002 (complete conversion within 30 seconds for 90% of requests)
 -   [x] T035 [P] Add request/response logging with request IDs for observability
 -   [ ] T036 [P] Update API documentation to match contracts/openapi.yaml
--   [ ] T037 [P] Add integration tests in tests/integration/test_api.py with mocked Claude API
+-   [X] T037 [P] Add integration tests in tests/integration/test_api.py with mocked Claude API
 -   [x] T038 [P] Add unit tests for validator in tests/unit/test_validator.py
 -   [x] T039 [P] Add unit tests for URL extractor in tests/unit/test_url_extractor.py
 -   [x] T040 [P] Add unit tests for converter in tests/unit/test_converter.py

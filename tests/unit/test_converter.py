@@ -44,9 +44,7 @@ class TestConvertRecipe:
     def test_successful_conversion(self, mock_extract, mock_claude_class):
         """Test successful recipe conversion."""
         # Mock URL extraction
-        mock_extract.return_value = (
-            "Recipe text content here with enough characters to be valid"
-        )
+        mock_extract.return_value = "Recipe text content here with enough characters to be valid"
 
         # Mock Claude client
         mock_client = Mock()
@@ -72,9 +70,7 @@ class TestConvertRecipe:
         )
         mock_claude_class.return_value = mock_client
 
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", id="test-1", language="en")
 
         with (
             patch("src.services.converter.validate_json_schema") as mock_schema,
@@ -94,9 +90,7 @@ class TestConvertRecipe:
         """Test URL extraction error handling."""
         mock_extract.side_effect = URLExtractionError("Failed to fetch URL")
 
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", id="test-1", language="en")
 
         result = convert_recipe(request)
         assert isinstance(result, ErrorResponse)
@@ -104,9 +98,7 @@ class TestConvertRecipe:
 
     def test_invalid_language_error(self):
         """Test invalid language error."""
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-1", language="xyz"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", id="test-1", language="xyz")
 
         result = convert_recipe(request)
         assert isinstance(result, ErrorResponse)
@@ -116,9 +108,7 @@ class TestConvertRecipe:
     @patch("src.services.converter.extract_recipe_content")
     def test_validation_retry_on_failure(self, mock_extract, mock_claude_class):
         """Test that validation failures trigger retries."""
-        mock_extract.return_value = (
-            "Recipe text content here with enough characters to be valid"
-        )
+        mock_extract.return_value = "Recipe text content here with enough characters to be valid"
 
         mock_client = Mock()
         # First attempt fails validation, second succeeds
@@ -171,9 +161,7 @@ class TestConvertRecipe:
         )
         mock_claude_class.return_value = mock_client
 
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", id="test-1", language="en")
 
         with (
             patch("src.services.converter.validate_json_schema") as mock_schema,
@@ -207,9 +195,7 @@ class TestConvertRecipe:
 
             result = convert_recipe(request)
             # Should eventually succeed after retry
-            assert isinstance(result, ConversionResponse) or isinstance(
-                result, ErrorResponse
-            )
+            assert isinstance(result, ConversionResponse) or isinstance(result, ErrorResponse)
             # Check that retry was attempted
             assert mock_client.convert_recipe_with_feedback.called or isinstance(
                 result, ConversionResponse
