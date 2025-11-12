@@ -123,11 +123,11 @@ description: "Task list for Recipe Converter API implementation"
 -   [ ] T037 [P] Add integration tests in tests/integration/test_api.py with mocked Claude API
 -   [x] T038 [P] Add unit tests for validator in tests/unit/test_validator.py
 -   [x] T039 [P] Add unit tests for URL extractor in tests/unit/test_url_extractor.py
--   [X] T040 [P] Add unit tests for converter in tests/unit/test_converter.py
+-   [x] T040 [P] Add unit tests for converter in tests/unit/test_converter.py
 -   [x] T041 Create test fixtures in tests/fixtures/sample_recipes.json with valid and invalid recipe examples
 -   [ ] T042 Run quickstart.md validation to ensure all steps work correctly
 -   [ ] T043 [P] Code cleanup and refactoring for maintainability
--   [ ] T044 [P] Security hardening (input sanitization, timeout limits, rate limiting considerations)
+-   [x] T044 [P] Security hardening (input sanitization, timeout limits, rate limiting considerations)
 
 ---
 

@@ -5,6 +5,7 @@ from bs4 import BeautifulSoup
 from readability import Document
 
 from src.utils.logging import get_logger
+from src.utils.security import validate_url_security
 
 logger = get_logger(__name__)
 
@@ -15,7 +16,9 @@ class URLExtractionError(Exception):
     pass
 
 
-def extract_recipe_content(url: str, timeout: int = 10, max_length: int = 100000) -> str:
+def extract_recipe_content(
+    url: str, timeout: int = 10, max_length: int = 100000
+) -> str:
     """
     Extract recipe text content from URL using readability-lxml.
 
@@ -33,8 +36,18 @@ def extract_recipe_content(url: str, timeout: int = 10, max_length: int = 100000
     try:
         logger.info("Extracting content from URL", extra={"url": url})
 
+        # Security validation: check URL scheme, length, and blocked patterns
+        is_valid, error_msg = validate_url_security(url)
+        if not is_valid:
+            logger.error(
+                "URL security validation failed", extra={"url": url, "error": error_msg}
+            )
+            raise URLExtractionError(f"URL security validation failed: {error_msg}")
+
         # Fetch URL with timeout
-        response = requests.get(url, timeout=timeout, headers={"User-Agent": "Mozilla/5.0"})
+        response = requests.get(
+            url, timeout=timeout, headers={"User-Agent": "Mozilla/5.0"}
+        )
         response.raise_for_status()
 
         # Check if content is HTML
@@ -101,13 +114,19 @@ def extract_recipe_content(url: str, timeout: int = 10, max_length: int = 100000
         raise URLExtractionError(f"Request to URL timed out after {timeout} seconds")
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code if e.response else None
-        logger.error("URL extraction HTTP error", extra={"url": url, "status_code": status_code})
+        logger.error(
+            "URL extraction HTTP error", extra={"url": url, "status_code": status_code}
+        )
         if status_code == 401 or status_code == 403:
             raise URLExtractionError("URL requires authentication")
         raise URLExtractionError(f"HTTP error {status_code}: {str(e)}")
     except requests.exceptions.RequestException as e:
-        logger.error("URL extraction request error", extra={"url": url, "error": str(e)})
+        logger.error(
+            "URL extraction request error", extra={"url": url, "error": str(e)}
+        )
         raise URLExtractionError(f"Failed to fetch URL: {str(e)}")
     except Exception as e:
-        logger.error("URL extraction unexpected error", extra={"url": url, "error": str(e)})
+        logger.error(
+            "URL extraction unexpected error", extra={"url": url, "error": str(e)}
+        )
         raise URLExtractionError(f"Unexpected error during URL extraction: {str(e)}")

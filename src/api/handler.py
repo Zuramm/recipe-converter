@@ -8,6 +8,7 @@ from src.models.request import ConversionRequest
 from src.models.response import ConversionResponse, ErrorResponse
 from src.services.converter import convert_recipe
 from src.utils.logging import setup_logging, get_logger
+from src.utils.security import sanitize_string, validate_recipe_id
 
 # Setup logging on module import
 setup_logging()
@@ -44,6 +45,27 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 "language": body.get("language"),
             },
         )
+
+        # Sanitize and validate inputs
+        if "id" in body:
+            body["id"] = sanitize_string(body["id"], max_length=200)
+            if not validate_recipe_id(body["id"]):
+                logger.error(
+                    "Invalid recipe ID format",
+                    extra={"request_id": request_id, "recipe_id": body.get("id")},
+                )
+                error_response = ErrorResponse(
+                    error={
+                        "code": "INVALID_REQUEST",
+                        "message": "Invalid recipe ID format",
+                        "details": None,
+                    }
+                )
+                return {
+                    "statusCode": 400,
+                    "headers": headers,
+                    "body": error_response.model_dump_json(),
+                }
 
         # Create conversion request
         try:

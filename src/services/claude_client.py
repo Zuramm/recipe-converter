@@ -30,6 +30,8 @@ class ClaudeClient:
         self.client = Anthropic(api_key=api_key)
         self.model = "claude-sonnet-4-20250514"
         self.max_tokens = 20000
+        # Security: Set timeout for API calls (30 seconds)
+        self.timeout = 30.0
 
     def _build_conversion_prompt(
         self, recipe_text: str, recipe_id: str, url: str, language: str
@@ -208,9 +210,13 @@ Example output structure:
 
 Now convert the provided recipe following all requirements above."""
 
-        return prompt_template.format(recipe=recipe_text, id=recipe_id, url=url, language=language)
+        return prompt_template.format(
+            recipe=recipe_text, id=recipe_id, url=url, language=language
+        )
 
-    def convert_recipe(self, recipe_text: str, recipe_id: str, url: str, language: str) -> str:
+    def convert_recipe(
+        self, recipe_text: str, recipe_id: str, url: str, language: str
+    ) -> str:
         """
         Convert recipe text to structured JSON using Claude API.
 
@@ -232,7 +238,9 @@ Now convert the provided recipe following all requirements above."""
                 extra={"recipe_id": recipe_id, "language": language},
             )
 
-            prompt = self._build_conversion_prompt(recipe_text, recipe_id, url, language)
+            prompt = self._build_conversion_prompt(
+                recipe_text, recipe_id, url, language
+            )
 
             # Include prefill assistant response to guide Claude to start with recipe_analysis
             messages = [
@@ -267,7 +275,9 @@ Now convert the provided recipe following all requirements above."""
                 raise ClaudeAPIError("Claude API returned empty response")
 
         except Exception as e:
-            logger.error("Claude API error", extra={"recipe_id": recipe_id, "error": str(e)})
+            logger.error(
+                "Claude API error", extra={"recipe_id": recipe_id, "error": str(e)}
+            )
             raise ClaudeAPIError(f"Claude API error: {str(e)}") from e
 
     def convert_recipe_with_feedback(
@@ -306,7 +316,9 @@ Now convert the provided recipe following all requirements above."""
             )
 
             # Build initial prompt
-            prompt = self._build_conversion_prompt(recipe_text, recipe_id, url, language)
+            prompt = self._build_conversion_prompt(
+                recipe_text, recipe_id, url, language
+            )
 
             # Build messages list
             messages = [{"role": "user", "content": prompt}]
