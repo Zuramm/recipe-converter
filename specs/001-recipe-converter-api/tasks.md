@@ -42,8 +42,8 @@ description: "Task list for Recipe Converter API implementation"
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
--   [ ] T007 Create base Pydantic models in src/models/recipe.py (Recipe, Step, Ingredient models per data-model.md)
--   [ ] T008 Create request/response models in src/models/request.py (ConversionRequest) and src/models/response.py (ConversionResponse, ErrorResponse)
+-   [X] T007 Create base Pydantic models in src/models/recipe.py (Recipe, Step, Ingredient models per data-model.md)
+-   [X] T008 Create request/response models in src/models/request.py (ConversionRequest) and src/models/response.py (ConversionResponse, ErrorResponse)
 -   [ ] T009 Create validation error model in src/models/validation.py (ValidationError per data-model.md)
 -   [ ] T010 [P] Setup structured logging infrastructure in src/utils/logging.py with CloudWatch-compatible JSON format
 -   [ ] T011 [P] Configure environment variable management for ANTHROPIC_API_KEY and language allowlist
