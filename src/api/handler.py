@@ -62,9 +62,13 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         elif isinstance(result, ErrorResponse):
             # Determine status code based on error type
             error_code = result.error.code
-            if error_code == "INVALID_LANGUAGE":
+            if error_code == "INVALID_LANGUAGE" or error_code == "INVALID_REQUEST":
                 status_code = 400
             elif error_code == "URL_EXTRACTION_FAILED":
+                status_code = 422
+            elif error_code == "VALIDATION_FAILED":
+                status_code = 422
+            elif error_code == "MAX_RETRIES_EXCEEDED":
                 status_code = 422
             elif error_code == "LLM_API_ERROR":
                 status_code = 500

@@ -101,12 +101,12 @@ description: "Task list for Recipe Converter API implementation"
 
 ### Implementation for User Story 3
 
--   [ ] T027 [US3] Implement retry loop with conversation history in src/services/converter.py (up to 3 retries, 4 total attempts per FR-008)
--   [ ] T028 [US3] Implement error feedback mechanism in src/services/claude_client.py (feed validation errors to LLM as user messages per FR-007)
--   [ ] T029 [US3] Add retry attempt tracking and logging in src/services/converter.py (log reason for each retry per FR-013)
--   [ ] T030 [US3] Implement max retries exceeded error handling in src/services/converter.py (return structured error per FR-010)
--   [ ] T031 [US3] Update Lambda handler in src/api/handler.py to handle retry logic and max retries errors
--   [ ] T032 [US3] Add comprehensive error response handling for all error codes (INVALID_LANGUAGE, URL_EXTRACTION_FAILED, LLM_API_ERROR, VALIDATION_FAILED, MAX_RETRIES_EXCEEDED)
+-   [X] T027 [US3] Implement retry loop with conversation history in src/services/converter.py (up to 3 retries, 4 total attempts per FR-008)
+-   [X] T028 [US3] Implement error feedback mechanism in src/services/claude_client.py (feed validation errors to LLM as user messages per FR-007)
+-   [X] T029 [US3] Add retry attempt tracking and logging in src/services/converter.py (log reason for each retry per FR-013)
+-   [X] T030 [US3] Implement max retries exceeded error handling in src/services/converter.py (return structured error per FR-010)
+-   [X] T031 [US3] Update Lambda handler in src/api/handler.py to handle retry logic and max retries errors
+-   [X] T032 [US3] Add comprehensive error response handling for all error codes (INVALID_LANGUAGE, URL_EXTRACTION_FAILED, LLM_API_ERROR, VALIDATION_FAILED, MAX_RETRIES_EXCEEDED)
 
 **Checkpoint**: All user stories should now be independently functional. Complete conversion flow with validation and retries is working.
 
