@@ -29,10 +29,11 @@ custom:
   pythonRequirements:
     dockerizePip: true
     dockerImage: public.ecr.aws/sam/build-python3.11:latest
-    zip: true
+    zip: false
     slim: false
     pythonBin: python3
     usePipenv: false
     usePoetry: false
     noDeploy: []
+    fileName: requirements.txt
 
