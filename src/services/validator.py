@@ -157,7 +157,7 @@ def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
         # Count how many steps reference this step in their requires array
         reference_count = sum(1 for step in steps if step_idx in step.get("requires", []))
         is_root = not steps[step_idx].get("requires", [])
-        
+
         if reference_count > 1:
             # Multiple references = shared parent (not allowed)
             referencing_steps = [

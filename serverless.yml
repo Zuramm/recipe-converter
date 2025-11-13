@@ -6,7 +6,7 @@ provider:
   name: aws
   runtime: python3.11
   region: eu-central-1
-  timeout: 30
+  timeout: 60
   memorySize: 512
   environment:
     ANTHROPIC_API_KEY: ${env:ANTHROPIC_API_KEY}
@@ -27,10 +27,12 @@ plugins:
 
 custom:
   pythonRequirements:
-    dockerizePip: false
+    dockerizePip: true
+    dockerImage: public.ecr.aws/sam/build-python3.11:latest
     zip: true
-    slim: true
+    slim: false
     pythonBin: python3
     usePipenv: false
     usePoetry: false
+    noDeploy: []
 

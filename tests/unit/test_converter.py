@@ -107,7 +107,9 @@ class TestConvertRecipe:
         # Actually, Pydantic pattern validation will catch "xyz" at creation
         # So we should test the validate_language function directly or catch ValidationError
         try:
-            request = ConversionRequest(url="https://example.com/recipe", id="test-1", language="xyz")
+            request = ConversionRequest(
+                url="https://example.com/recipe", id="test-1", language="xyz"
+            )
             # If we get here, Pydantic didn't catch it (shouldn't happen)
             result = convert_recipe(request)
             assert isinstance(result, ErrorResponse)
@@ -117,6 +119,7 @@ class TestConvertRecipe:
             # The handler will catch this and return INVALID_REQUEST
             # But for this unit test, we should test validate_language directly
             from src.services.converter import validate_language
+
             result = validate_language("xyz")
             assert isinstance(result, ErrorResponse)
             assert result.error.code == "INVALID_LANGUAGE"
