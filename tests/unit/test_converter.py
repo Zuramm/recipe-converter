@@ -98,11 +98,28 @@ class TestConvertRecipe:
 
     def test_invalid_language_error(self):
         """Test invalid language error."""
-        request = ConversionRequest(url="https://example.com/recipe", id="test-1", language="xyz")
+        from pydantic import ValidationError
 
-        result = convert_recipe(request)
-        assert isinstance(result, ErrorResponse)
-        assert result.error.code == "INVALID_LANGUAGE"
+        # Pydantic validates at creation time, so we need to catch the exception
+        # or create with valid language and test the validation function directly
+        # Since convert_recipe validates language, let's test with a valid request
+        # but invalid language code that passes Pydantic but fails business logic
+        # Actually, Pydantic pattern validation will catch "xyz" at creation
+        # So we should test the validate_language function directly or catch ValidationError
+        try:
+            request = ConversionRequest(url="https://example.com/recipe", id="test-1", language="xyz")
+            # If we get here, Pydantic didn't catch it (shouldn't happen)
+            result = convert_recipe(request)
+            assert isinstance(result, ErrorResponse)
+            assert result.error.code == "INVALID_LANGUAGE"
+        except ValidationError:
+            # Pydantic caught it at creation time, which is expected
+            # The handler will catch this and return INVALID_REQUEST
+            # But for this unit test, we should test validate_language directly
+            from src.services.converter import validate_language
+            result = validate_language("xyz")
+            assert isinstance(result, ErrorResponse)
+            assert result.error.code == "INVALID_LANGUAGE"
 
     @patch("src.services.converter.ClaudeClient")
     @patch("src.services.converter.extract_recipe_content")

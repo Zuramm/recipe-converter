@@ -32,6 +32,24 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
 
     try:
         # Parse request body
+        if event.get("body") is None:
+            logger.error(
+                "Missing request body",
+                extra={"request_id": request_id},
+            )
+            error_response = ErrorResponse(
+                error={
+                    "code": "INVALID_REQUEST",
+                    "message": "Request body is required",
+                    "details": None,
+                }
+            )
+            return {
+                "statusCode": 400,
+                "headers": headers,
+                "body": error_response.model_dump_json(),
+            }
+
         if isinstance(event.get("body"), str):
             body = json.loads(event["body"])
         else:

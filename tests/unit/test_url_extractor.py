@@ -110,8 +110,6 @@ class TestURLExtraction:
         """Test encoding error handling."""
         mock_response = Mock()
         mock_response.headers = {"Content-Type": "text/html"}
-        mock_response.text = "<html><body><p>Recipe content here with enough text to pass validation</p></body></html>"
-        mock_response.content = b"<html><body><p>Recipe content here with enough text to pass validation</p></body></html>"
         mock_response.encoding = "utf-8"
         mock_response.apparent_encoding = None
         mock_response.raise_for_status = Mock()
@@ -120,8 +118,14 @@ class TestURLExtraction:
         def raise_encoding_error():
             raise UnicodeDecodeError("utf-8", b"", 0, 1, "invalid")
 
-        mock_response.text = property(lambda self: raise_encoding_error())
-        mock_response.content.decode.return_value = "<html><body><p>Recipe content here with enough text to pass validation</p></body></html>"
+        # Mock the text property to raise encoding error
+        type(mock_response).text = property(lambda self: raise_encoding_error())
+        
+        # Mock content as a Mock object with a decode method
+        mock_content = Mock()
+        mock_content.decode = Mock(return_value="<html><body><p>Recipe content here with enough text to pass validation</p></body></html>")
+        mock_response.content = mock_content
+        
         mock_get.return_value = mock_response
 
         with patch("src.services.url_extractor.Document") as mock_document:

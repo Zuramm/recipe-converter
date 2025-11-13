@@ -151,32 +151,47 @@ def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
             )
         )
 
-    # 2. Parent Validation: Each step (except root) must appear in exactly one requires array
+    # 2. Parent Validation: Each step must appear in at most one requires array
+    # (This ensures a linear chain structure, not a branching tree)
     for step_idx in range(num_steps):
         # Count how many steps reference this step in their requires array
         reference_count = sum(1 for step in steps if step_idx in step.get("requires", []))
-        # Root can have 0 references, non-root must have exactly 1
         is_root = not steps[step_idx].get("requires", [])
-        if not is_root and reference_count != 1:
-            if reference_count == 0:
-                # This step is not referenced by any other step, but it's not a root
-                # This means it's disconnected (handled by root validation or cycle detection)
-                pass
-            else:
-                # Multiple references = shared parent
-                referencing_steps = [
-                    idx for idx, step in enumerate(steps) if step_idx in step.get("requires", [])
-                ]
-                errors.append(
-                    ValidationError(
-                        type="SHARED_PARENT",
-                        message=f"Step {step_idx} appears in multiple requires arrays: {referencing_steps}. Each step must have a single parent.",
-                        details={
-                            "step_index": step_idx,
-                            "referencing_steps": referencing_steps,
-                        },
-                    )
+        
+        if reference_count > 1:
+            # Multiple references = shared parent (not allowed)
+            referencing_steps = [
+                idx for idx, step in enumerate(steps) if step_idx in step.get("requires", [])
+            ]
+            errors.append(
+                ValidationError(
+                    type="SHARED_PARENT",
+                    message=f"Step {step_idx} appears in multiple requires arrays: {referencing_steps}. Each step must have a single parent.",
+                    details={
+                        "step_index": step_idx,
+                        "referencing_steps": referencing_steps,
+                    },
                 )
+            )
+        elif not is_root and reference_count == 0:
+            # This step is not referenced by any other step, but it's not a root
+            # This means it's disconnected (handled by root validation or cycle detection)
+            pass
+        elif not is_root and reference_count != 1:
+            # Non-root step should have exactly one parent
+            referencing_steps = [
+                idx for idx, step in enumerate(steps) if step_idx in step.get("requires", [])
+            ]
+            errors.append(
+                ValidationError(
+                    type="SHARED_PARENT",
+                    message=f"Step {step_idx} appears in {reference_count} requires arrays: {referencing_steps}. Each step must have a single parent.",
+                    details={
+                        "step_index": step_idx,
+                        "referencing_steps": referencing_steps,
+                    },
+                )
+            )
 
     # 3. Cycle Detection: Use DFS with recursion stack
     visited = [False] * num_steps
