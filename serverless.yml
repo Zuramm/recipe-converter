@@ -6,7 +6,7 @@ provider:
   name: aws
   runtime: python3.11
   region: eu-central-1
-  timeout: 60
+  timeout: 30
   memorySize: 512
   environment:
     ANTHROPIC_API_KEY: ${env:ANTHROPIC_API_KEY}
@@ -35,5 +35,4 @@ custom:
     usePipenv: false
     usePoetry: false
     noDeploy: []
-    fileName: requirements.txt
 
