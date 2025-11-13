@@ -55,4 +55,11 @@ Thumbs.db
 # Serverless
 .serverless/
 .aws-sam/
+.requirements.zip
+
+# Node.js
+node_modules/
+
+# Node.js
+node_modules/
 

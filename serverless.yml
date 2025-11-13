@@ -5,7 +5,7 @@ frameworkVersion: '3'
 provider:
   name: aws
   runtime: python3.11
-  region: us-east-1
+  region: eu-central-1
   timeout: 30
   memorySize: 512
   environment:
@@ -30,4 +30,7 @@ custom:
     dockerizePip: false
     zip: true
     slim: true
+    pythonBin: python3
+    usePipenv: false
+    usePoetry: false
 
