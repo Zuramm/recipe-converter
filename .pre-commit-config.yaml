@@ -1,0 +1,27 @@
+repos:
+  # Format code with black
+  - repo: https://github.com/psf/black
+    rev: 23.12.1
+    hooks:
+      - id: black
+        args: ['--check']
+
+  # Lint with flake8
+  - repo: https://github.com/pycqa/flake8
+    rev: 7.0.0
+    hooks:
+      - id: flake8
+        additional_dependencies: []
+        args: []
+
+  # Run tests with pytest
+  - repo: local
+    hooks:
+      - id: pytest
+        name: pytest
+        entry: bash -c 'if [ -f .venv/bin/activate ]; then source .venv/bin/activate; fi && PYTHONPATH=. pytest tests/ -v'
+        language: system
+        types: [python]
+        pass_filenames: false
+        always_run: true
+

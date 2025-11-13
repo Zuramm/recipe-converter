@@ -1,0 +1,11 @@
+{
+  "name": "recipe-converter-api",
+  "version": "1.0.0",
+  "description": "Recipe Converter API - Serverless deployment dependencies",
+  "private": true,
+  "devDependencies": {
+    "serverless": "^3.38.0",
+    "serverless-python-requirements": "^6.1.0"
+  }
+}
+

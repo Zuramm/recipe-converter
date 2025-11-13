@@ -1,0 +1,20 @@
+# Recipe Converter API - Cursor Rules
+
+## Virtual Environment
+- Python virtual environment is located at `.venv/`
+- Activate with: `source .venv/bin/activate`
+- Install dependencies: `pip install -r requirements-dev.txt` (includes dev tools)
+- Production dependencies: `pip install -r requirements.txt`
+
+## Code Quality
+- Run `black .` to format code before committing
+- Run `flake8 .` to lint code before committing
+- Run `mypy .` for type checking (optional, may have some false positives)
+
+## Pre-commit Workflow
+Before committing:
+1. Activate venv: `source .venv/bin/activate`
+2. Format: `black .`
+3. Lint: `flake8 .`
+4. Commit: `git commit -m "message"`
+

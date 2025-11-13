@@ -1,0 +1,144 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Recipe Schema",
+    "type": "object",
+    "required": [
+        "id",
+        "name",
+        "description",
+        "preparationDuration",
+        "cookingDuration",
+        "sourceUrl",
+        "steps",
+        "ingredients"
+    ],
+    "properties": {
+        "id": {
+            "description": "Unique identifier for the recipe.",
+            "type": "string"
+        },
+        "name": {
+            "description": "The name of the recipe.",
+            "type": "string"
+        },
+        "description": {
+            "description": "A brief description of the recipe.",
+            "type": "string"
+        },
+        "preparationDuration": {
+            "description": "Active working time in ISO 8601 duration format (e.g., 'PT10M').",
+            "type": "string",
+            "format": "duration"
+        },
+        "cookingDuration": {
+            "description": "Total cooking time including preparation in ISO 8601 duration format.",
+            "type": "string",
+            "format": "duration"
+        },
+        "sourceName": {
+            "description": "Name of the source (if available).",
+            "type": "string"
+        },
+        "sourceUrl": {
+            "description": "The provided source URL for the recipe.",
+            "type": "string",
+            "format": "url"
+        },
+        "ingredients": {
+            "description": "Consolidated list of all unique ingredients used in the recipe.",
+            "type": "array",
+            "items": {
+                "$ref": "#/definitions/Ingredient"
+            }
+        },
+        "steps": {
+            "description": "Array of step objects outlining the process.",
+            "type": "array",
+            "items": {
+                "$ref": "#/definitions/Step"
+            }
+        }
+    },
+    "definitions": {
+        "Ingredient": {
+            "title": "Ingredient Object",
+            "type": "object",
+            "required": ["name", "amount"],
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Name of the ingredient."
+                },
+                "amount": {
+                    "description": "Object with value and unit, or null for 'to taste'.",
+                    "oneOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "type": "object",
+                            "required": ["value", "unit"],
+                            "properties": {
+                                "value": {
+                                    "type": "number",
+                                    "description": "The numerical quantity of the ingredient."
+                                },
+                                "unit": {
+                                    "type": "string",
+                                    "description": "The unit of measure (e.g., 'grams', 'tsp', 'cups')."
+                                }
+                            },
+                            "additionalProperties": false
+                        }
+                    ]
+                }
+            },
+            "additionalProperties": false
+        },
+        "Step": {
+            "title": "Step Object",
+            "type": "object",
+            "required": [
+                "title",
+                "note",
+                "ingredients",
+                "utensils",
+                "requires"
+            ],
+            "properties": {
+                "title": {
+                    "type": "string",
+                    "description": "Operation name (Cut, Wash, Add, Mix, Cook, etc.) in the target language."
+                },
+                "note": {
+                    "type": "string",
+                    "description": "Additional details like duration, technique, or important tips in the target language."
+                },
+                "ingredients": {
+                    "type": "array",
+                    "description": "Array of ingredient objects *used in this specific step*.",
+                    "items": {
+                        "$ref": "#/definitions/Ingredient"
+                    }
+                },
+                "utensils": {
+                    "type": "array",
+                    "description": "Array of tools/equipment needed for this step.",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "requires": {
+                    "type": "array",
+                    "description": "Array of 0-based step indices that must be completed before this step.",
+                    "items": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                }
+            },
+            "additionalProperties": false
+        }
+    },
+    "additionalProperties": false
+}

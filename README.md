@@ -1,0 +1,752 @@
+# Recipe Converter API
+
+A serverless Python API that converts recipe URLs into structured JSON format using the Claude API.
+
+## Setup
+
+1. **Create virtual environment and install dependencies:**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+```
+
+2. **Set up environment variables:**
+
+**Option A: Using .env file (recommended for local testing):**
+
+```bash
+# Copy example file
+cp .env.example .env
+
+# Edit .env and add your Anthropic API key
+# The test script will automatically load from .env file
+```
+
+**Option B: Set environment variable directly:**
+
+```bash
+export ANTHROPIC_API_KEY=your_api_key_here
+```
+
+## Running Locally
+
+### Option 1: Run as HTTP Server (Recommended)
+
+Start a local HTTP server that mimics the Lambda/API Gateway setup:
+
+```bash
+# Activate virtual environment
+source .venv/bin/activate
+
+# Install Flask (if not already installed)
+pip install flask
+
+# Set API key (or use .env file)
+export ANTHROPIC_API_KEY=your_api_key_here
+
+# Start the server
+python run_local.py
+```
+
+The server will start on `http://localhost:3000` (or set `PORT` env var to change).
+
+**Test with curl:**
+
+```bash
+curl -X POST http://localhost:3000/convert \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/recipe",
+    "id": "recipe-123",
+    "language": "en"
+  }'
+```
+
+**Test with Python requests:**
+
+```python
+import requests
+
+response = requests.post(
+    "http://localhost:3000/convert",
+    json={
+        "url": "https://example.com/recipe",
+        "id": "recipe-123",
+        "language": "en"
+    }
+)
+print(response.json())
+```
+
+## Testing Locally
+
+### Option 1: Using the test script
+
+```bash
+# Activate virtual environment
+source .venv/bin/activate
+
+# Set API key
+export ANTHROPIC_API_KEY=your_api_key_here
+
+# Run test with default request
+python test_local.py
+
+# Or run with custom request file
+python test_local.py test_request.json
+```
+
+### Option 2: Test with custom request
+
+Create a JSON file with your request:
+
+```json
+{
+    "url": "https://example.com/recipe",
+    "id": "recipe-123",
+    "language": "en"
+}
+```
+
+Then run:
+
+```bash
+python test_local.py your_request.json
+```
+
+### Option 3: Test the handler directly in Python
+
+```python
+from src.api.handler import convert
+
+event = {
+    "body": json.dumps({
+        "url": "https://example.com/recipe",
+        "id": "recipe-123",
+        "language": "en"
+    })
+}
+
+response = convert(event, None)
+print(response)
+```
+
+## AWS Setup Guide
+
+This guide will walk you through setting up AWS correctly for deploying the Recipe Converter API.
+
+### Step 1: Create an AWS Account
+
+1. **Sign up for AWS:**
+
+    - Go to [https://aws.amazon.com/](https://aws.amazon.com/)
+    - Click "Create an AWS Account"
+    - Follow the registration process
+    - You'll need a credit card (AWS Free Tier includes 1M Lambda requests/month)
+
+2. **Verify your account:**
+    - Check your email for verification
+    - Complete phone verification if required
+
+### Step 2: Install AWS CLI
+
+**On macOS (using Homebrew):**
+
+```bash
+# Install AWS CLI
+brew install awscli
+
+# Verify installation
+aws --version
+```
+
+**On Linux:**
+
+```bash
+# Download and install AWS CLI
+curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+unzip awscliv2.zip
+sudo ./aws/install
+
+# Verify installation
+aws --version
+```
+
+**On Windows:**
+
+```bash
+# Using PowerShell
+msiexec.exe /i https://awscli.amazonaws.com/AWSCLIV2.msi
+
+# Or using Chocolatey
+choco install awscli
+
+# Verify installation
+aws --version
+```
+
+### Step 3: Create an IAM User
+
+For security best practices, create a dedicated IAM user instead of using your root account:
+
+1. **Log in to AWS Console:**
+
+    - Go to [https://console.aws.amazon.com/](https://console.aws.amazon.com/)
+    - Sign in with your root account
+
+2. **Navigate to IAM:**
+
+    - Search for "IAM" in the services search bar
+    - Click on "IAM" service
+
+3. **Create a new user:**
+
+    - Click "Users" in the left sidebar
+    - Click "Create user"
+    - Enter a username (e.g., `recipe-converter-deploy`)
+    - Click "Next"
+
+4. **Set permissions:**
+
+    - Select "Attach policies directly"
+    - Search for and attach these managed policies:
+        - `AWSLambda_FullAccess`
+        - `AmazonAPIGatewayAdministrator`
+        - `IAMFullAccess`
+        - `CloudFormationFullAccess`
+        - `AmazonS3FullAccess`
+        - `CloudWatchLogsFullAccess` (required for Lambda log groups)
+    - Click "Next"
+
+5. **Review and create:**
+
+    - Review the user details
+    - Click "Create user"
+
+6. **Create access keys:**
+    - Click on the newly created user
+    - Go to the "Security credentials" tab
+    - Click "Create access key"
+    - Select "Command Line Interface (CLI)" as the use case
+    - Check the confirmation box and click "Next"
+    - Optionally add a description tag
+    - Click "Create access key"
+    - **IMPORTANT:** Copy both the Access Key ID and Secret Access Key immediately
+    - Click "Download .csv file" to save them securely
+    - Store these credentials securely (you won't be able to see the secret key again)
+
+### Step 4: Configure AWS Credentials
+
+**Option A: Using `aws configure` (Recommended):**
+
+```bash
+# Run the configure command
+aws configure
+
+# You'll be prompted for:
+# AWS Access Key ID: [paste your Access Key ID]
+# AWS Secret Access Key: [paste your Secret Access Key]
+# Default region name: us-east-1
+# Default output format: json
+```
+
+This stores credentials in `~/.aws/credentials` and config in `~/.aws/config`.
+
+**Option B: Using Environment Variables:**
+
+```bash
+# Set environment variables (add to your ~/.zshrc or ~/.bashrc for persistence)
+export AWS_ACCESS_KEY_ID=your_access_key_id_here
+export AWS_SECRET_ACCESS_KEY=your_secret_access_key_here
+export AWS_DEFAULT_REGION=us-east-1
+```
+
+**Option C: Using Named Profiles (for multiple AWS accounts):**
+
+```bash
+# Configure a named profile
+aws configure --profile recipe-converter
+
+# Use the profile when deploying
+AWS_PROFILE=recipe-converter serverless deploy
+```
+
+### Step 5: Verify AWS Setup
+
+Test that your AWS credentials are configured correctly:
+
+```bash
+# Verify your identity
+aws sts get-caller-identity
+
+# Expected output:
+# {
+#     "UserId": "AIDA...",
+#     "Account": "123456789012",
+#     "Arn": "arn:aws:iam::123456789012:user/recipe-converter-deploy"
+# }
+
+# Test S3 access (list buckets)
+aws s3 ls
+
+# Test Lambda access (list functions - may be empty initially)
+aws lambda list-functions --region us-east-1
+```
+
+If you see errors, check:
+
+-   Credentials are correct
+-   IAM user has the required permissions
+-   Region is set correctly
+
+### Step 6: Install Serverless Framework
+
+```bash
+# Install Serverless Framework globally
+npm install -g serverless
+
+# Verify installation
+serverless --version
+
+# Install project dependencies (including serverless-python-requirements plugin)
+npm install
+```
+
+### Step 7: Verify Required Permissions
+
+Your IAM user should have permissions for:
+
+-   **Lambda**: Create/Update/Delete functions, invoke functions
+-   **API Gateway**: Create/Update/Delete APIs, stages, routes
+-   **IAM**: Create/Update roles and policies (for Lambda execution role)
+-   **CloudFormation**: Create/Update/Delete stacks (Serverless uses CloudFormation)
+-   **S3**: Create/Update buckets (for deployment artifacts)
+-   **CloudWatch Logs**: Create log groups and streams (required for Lambda logging)
+
+**Important:** Make sure `CloudWatchLogsFullAccess` is attached to your IAM user (see Step 3). Without it, deployment will fail with a "logs:CreateLogGroup" permission error.
+
+### Step 8: Set Environment Variables for Deployment
+
+Set your Anthropic API key before deploying:
+
+```bash
+# Set the API key as an environment variable
+export ANTHROPIC_API_KEY=your_anthropic_api_key_here
+
+# Optional: Set log level
+export LOG_LEVEL=INFO
+```
+
+Or create a `.env` file (for local deployment testing):
+
+```bash
+ANTHROPIC_API_KEY=your_anthropic_api_key_here
+LOG_LEVEL=INFO
+```
+
+### AWS Setup Troubleshooting
+
+**Issue: "Unable to locate credentials"**
+
+```bash
+# Check if credentials are configured
+aws configure list
+
+# If empty, run:
+aws configure
+
+# Or verify credentials file exists
+cat ~/.aws/credentials
+```
+
+**Issue: "Access Denied" when running AWS commands**
+
+-   Verify your IAM user has the required policies attached
+-   Check that access keys are active (not disabled)
+-   Ensure you're using the correct access key ID and secret
+
+**Issue: "aws: command not found"**
+
+-   Verify AWS CLI is installed: `aws --version`
+-   If not installed, follow Step 2 installation instructions
+-   On macOS, ensure Homebrew is up to date: `brew update`
+
+**Issue: "InvalidClientTokenId" or "SignatureDoesNotMatch"**
+
+-   Your access key ID or secret access key is incorrect
+-   Regenerate access keys in IAM console
+-   Reconfigure: `aws configure`
+
+**Issue: "Region not specified"**
+
+```bash
+# Set default region
+aws configure set region us-east-1
+
+# Or set as environment variable
+export AWS_DEFAULT_REGION=us-east-1
+```
+
+**Issue: Permission errors during deployment**
+
+-   Verify all required IAM policies are attached (see Step 3 and Step 7)
+-   **Common error: "logs:CreateLogGroup"** - Add `CloudWatchLogsFullAccess` policy to your IAM user
+-   Check CloudWatch Logs permissions if logs fail
+-   Ensure IAM user has permission to create IAM roles (for Lambda execution role)
+
+**Quick Verification Commands:**
+
+```bash
+# Check current AWS identity
+aws sts get-caller-identity
+
+# List S3 buckets (tests S3 permissions)
+aws s3 ls
+
+# List Lambda functions (tests Lambda permissions)
+aws lambda list-functions --region us-east-1
+
+# List API Gateways (tests API Gateway permissions)
+aws apigatewayv2 get-apis --region us-east-1
+```
+
+## Deployment
+
+Now that AWS is set up correctly, you can proceed with deployment.
+
+### Step 1: Activate Virtual Environment
+
+**Important:** If you're using a Python virtual environment, activate it before deploying:
+
+```bash
+# Activate your virtual environment
+source .venv/bin/activate
+
+# Verify Python is from venv
+which python3
+# Should show: /path/to/project/.venv/bin/python3
+
+# Verify pip is from venv
+which pip
+# Should show: /path/to/project/.venv/bin/pip
+```
+
+### Step 2: Deploy to AWS
+
+```bash
+# Make sure venv is activated and ANTHROPIC_API_KEY is set
+export ANTHROPIC_API_KEY=your_anthropic_api_key_here
+
+# Deploy the service
+serverless deploy
+
+# Or deploy with verbose output
+serverless deploy --verbose
+```
+
+**What happens during deployment:**
+
+1. Serverless Framework packages your Python code and dependencies
+2. Creates/updates AWS Lambda function
+3. Creates/updates API Gateway HTTP API
+4. Sets up IAM roles and permissions
+5. Configures environment variables
+
+### Step 3: Get Your Endpoint URL
+
+```bash
+# Get deployment information
+serverless info
+
+# Or get just the endpoint URL
+serverless info --verbose | grep "POST"
+```
+
+The output will show your API endpoint URL, something like:
+
+```
+https://abc123xyz.execute-api.us-east-1.amazonaws.com/convert
+```
+
+### Step 4: Test the Deployed Endpoint
+
+```bash
+# Replace with your actual endpoint URL
+curl -X POST https://your-endpoint-url/convert \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://www.spicebar.de/rezepte/kuerbis-risotto-a-la-spicebar-289",
+    "id": "recipe-123",
+    "language": "en"
+  }'
+```
+
+### Step 5: View Logs
+
+```bash
+# View real-time logs
+serverless logs -f convert --tail
+
+# View recent logs
+serverless logs -f convert
+```
+
+### Additional Commands
+
+```bash
+# Remove the entire stack
+serverless remove
+
+# Deploy only the function (faster, for code changes)
+serverless deploy function -f convert
+
+# Check deployment status
+serverless info
+```
+
+### Environment Variables in Production
+
+The `serverless.yml` file is configured to use environment variables:
+
+-   `ANTHROPIC_API_KEY`: Your Anthropic API key (required)
+-   `LOG_LEVEL`: Logging level (default: INFO)
+
+You can override these during deployment:
+
+```bash
+ANTHROPIC_API_KEY=your_key LOG_LEVEL=DEBUG serverless deploy
+```
+
+Or set them in AWS Lambda console after deployment.
+
+### Troubleshooting
+
+**Issue: "serverless: command not found"**
+
+```bash
+npm install -g serverless
+```
+
+**Issue: "Access Denied" errors**
+
+-   Check AWS credentials: `aws sts get-caller-identity`
+-   Verify IAM permissions for Lambda, API Gateway, CloudFormation
+
+**Issue: "logs:CreateLogGroup" permission error**
+
+This error occurs when your IAM user doesn't have CloudWatch Logs permissions:
+
+```
+User: arn:aws:iam::... is not authorized to perform: logs:CreateLogGroup
+```
+
+**Solution:** Add the `CloudWatchLogsFullAccess` policy to your IAM user:
+
+1. Go to AWS Console → IAM → Users
+2. Select your IAM user (e.g., `recipe-converter-deploy`)
+3. Click "Add permissions" → "Attach policies directly"
+4. Search for and attach `CloudWatchLogsFullAccess`
+5. Click "Next" → "Add permissions"
+6. Try deploying again: `serverless deploy`
+
+**Issue: "Stack is in UPDATE_ROLLBACK_COMPLETE_CLEANUP_IN_PROGRESS state"**
+
+This error occurs when a previous deployment failed and CloudFormation is cleaning up the stack. The stack cannot be updated while in this state.
+
+**Solution 1: Wait for cleanup to complete (recommended)**
+
+```bash
+# Wait a few minutes, then check stack status
+aws cloudformation describe-stacks \
+  --stack-name recipe-converter-api-dev \
+  --region eu-central-1 \
+  --query 'Stacks[0].StackStatus'
+
+# Once status is UPDATE_ROLLBACK_COMPLETE, you can deploy again
+serverless deploy
+```
+
+**Solution 2: Remove and redeploy (if cleanup is stuck)**
+
+If the cleanup takes too long or gets stuck, remove the stack and redeploy:
+
+```bash
+# Remove the entire stack
+serverless remove
+
+# Wait for removal to complete (check AWS Console if needed)
+# Then deploy fresh
+source .venv/bin/activate
+export ANTHROPIC_API_KEY=your_key_here
+serverless deploy
+```
+
+**Solution 3: Delete stack via AWS Console**
+
+1. Go to AWS Console → CloudFormation
+2. Select the stack `recipe-converter-api-dev`
+3. Click "Delete"
+4. Wait for deletion to complete
+5. Deploy again: `serverless deploy`
+
+**Issue: "Module not found" errors**
+
+-   Ensure all dependencies are in `requirements.txt`
+-   Check that `serverless-python-requirements` plugin is installed
+
+**Issue: "Error: spawn ENOTDIR" when using virtual environment**
+
+This error occurs when `serverless-python-requirements` can't find the correct Python/pip executables. Solutions:
+
+1. **Activate your virtual environment before deploying:**
+
+    ```bash
+    source .venv/bin/activate
+    which python3  # Verify it points to .venv/bin/python3
+    serverless deploy
+    ```
+
+2. **Verify Python and pip are accessible:**
+
+    ```bash
+    # After activating venv
+    python3 --version
+    pip --version
+    ```
+
+3. **If the error persists, explicitly set the Python path in `serverless.yml`:**
+
+    ```yaml
+    custom:
+        pythonRequirements:
+            pythonBin: .venv/bin/python3
+    ```
+
+4. **Alternative: Use system Python (not recommended for production):**
+    ```bash
+    # Deactivate venv
+    deactivate
+    # Install dependencies globally (not recommended)
+    pip3 install -r requirements.txt
+    serverless deploy
+    ```
+
+**Issue: Timeout errors**
+
+-   Increase timeout in `serverless.yml` (currently 30 seconds)
+-   Check CloudWatch logs for detailed error messages
+
+### Cost Estimation
+
+For the free tier and low usage:
+
+-   **Lambda**: 1M free requests/month, 400,000 GB-seconds free
+-   **API Gateway**: 1M free requests/month (HTTP API)
+-   **CloudWatch Logs**: 5GB free/month
+
+Estimated cost for <100 recipes/day: **$0-2/month**
+
+## Supported Languages
+
+Default supported languages: `en, de, fr, es, it, pt, nl, pl, ru, ja, ko, zh`
+
+You can customize this by setting the `SUPPORTED_LANGUAGES` environment variable.
+
+## Project Structure
+
+```
+src/
+├── api/
+│   └── handler.py          # Lambda handler
+├── models/                 # Pydantic models
+│   ├── recipe.py
+│   ├── request.py
+│   ├── response.py
+│   └── validation.py
+├── services/               # Business logic
+│   ├── converter.py        # Main orchestration
+│   ├── claude_client.py    # Claude API client
+│   ├── url_extractor.py    # URL content extraction
+│   └── validator.py        # Recipe validation
+└── utils/                  # Utilities
+    ├── config.py           # Environment config
+    ├── errors.py            # Error response utilities
+    ├── logging.py           # Structured logging
+    └── schema.py            # Schema loading
+```
+
+## Development
+
+### Format code:
+
+```bash
+black .
+```
+
+### Lint code:
+
+```bash
+flake8 .
+```
+
+### Type check:
+
+```bash
+mypy .
+```
+
+## API Endpoints
+
+### POST /convert
+
+Convert a recipe URL to structured JSON.
+
+**Request:**
+
+```json
+{
+    "url": "https://example.com/recipe",
+    "id": "recipe-123",
+    "language": "en"
+}
+```
+
+**Success Response (200):**
+
+```json
+{
+  "recipe": {
+    "id": "recipe-123",
+    "name": "Recipe Name",
+    "description": "Recipe description",
+    "preparationDuration": "PT15M",
+    "cookingDuration": "PT30M",
+    "sourceUrl": "https://example.com/recipe",
+    "ingredients": [...],
+    "steps": [...]
+  }
+}
+```
+
+**Error Response (400/422/500):**
+
+```json
+{
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Error message",
+    "details": {...}
+  }
+}
+```
+
+## Error Codes
+
+-   `INVALID_LANGUAGE`: Language not supported
+-   `INVALID_REQUEST`: Invalid request format
+-   `URL_EXTRACTION_FAILED`: Failed to extract content from URL
+-   `LLM_API_ERROR`: Claude API error
+-   `VALIDATION_FAILED`: Recipe validation failed
+-   `MAX_RETRIES_EXCEEDED`: Validation failed after 3 retries
