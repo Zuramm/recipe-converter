@@ -53,7 +53,7 @@ All user stories are P1 priority and can be implemented in sequence:
 - [X] T002 Create DynamoDB table configuration in serverless.yml for recipe-converter-jobs table
 - [X] T003 Add DynamoDB table name to environment variables in serverless.yml
 - [X] T004 Update serverless.yml to include IAM permissions for DynamoDB operations (GetItem, PutItem, UpdateItem, Query)
-- [ ] T005 Create src/utils/dynamodb.py with DynamoDB client initialization helper
+- [X] T005 Create src/utils/dynamodb.py with DynamoDB client initialization helper
 
 ## Phase 2: Foundational
 
