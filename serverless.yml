@@ -11,8 +11,28 @@ provider:
   environment:
     ANTHROPIC_API_KEY: ${env:ANTHROPIC_API_KEY}
     LOG_LEVEL: ${env:LOG_LEVEL, 'INFO'}
+    JOBS_TABLE_NAME: ${self:custom.jobsTableName}
   httpApi:
     cors: true
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:Query
+          Resource:
+            - Fn::GetAtt:
+                - JobsTable
+                - Arn
+            - Fn::Join:
+                - '/'
+                - - Fn::GetAtt:
+                      - JobsTable
+                      - Arn
+                  - index/*
 
 functions:
   convert:
@@ -25,7 +45,38 @@ functions:
 plugins:
   - serverless-python-requirements
 
+resources:
+  Resources:
+    JobsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:custom.jobsTableName}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: jobId
+            AttributeType: S
+          - AttributeName: url
+            AttributeType: S
+          - AttributeName: id-language
+            AttributeType: S
+        KeySchema:
+          - AttributeName: jobId
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: url-id-language-index
+            KeySchema:
+              - AttributeName: url
+                KeyType: HASH
+              - AttributeName: id-language
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+        TimeToLiveSpecification:
+          Enabled: true
+          AttributeName: ttl
+
 custom:
+  jobsTableName: recipe-converter-jobs-${self:provider.stage}
   pythonRequirements:
     dockerizePip: true
     dockerImage: public.ecr.aws/sam/build-python3.11:latest
