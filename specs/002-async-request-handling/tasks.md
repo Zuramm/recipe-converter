@@ -83,14 +83,14 @@ All user stories are P1 priority and can be implemented in sequence:
 
 -   [x] T015 [P] [US1] Create JobSubmissionResponse model in src/models/response.py
 -   [x] T016 [P] [US1] Implement create_job_or_return_existing function in src/services/job_service.py with duplicate detection logic
--   [ ] T017 [US1] Integrate rate limiter into src/api/handler.py convert function to check rate limits before processing
--   [ ] T018 [P] [US1] Add rate limit error response handling in src/api/handler.py (429 status code with RATE_LIMIT_EXCEEDED error)
--   [ ] T019 [US1] Modify src/api/handler.py convert function to create job with status="pending" instead of calling convert_recipe directly
--   [ ] T020 [US1] Update src/api/handler.py convert function to return JobSubmissionResponse with jobId, status, and message
--   [ ] T021 [US1] Add X-Poll-Interval header (value: 3) to job submission response in src/api/handler.py
--   [ ] T022 [US1] Add async Lambda invocation logic in src/api/handler.py to invoke processor Lambda after job creation
--   [ ] T023 [US1] Update error handling in src/api/handler.py to return appropriate status codes (400 for invalid request, 429 for rate limit, 500 for internal errors)
--   [ ] T024 [US1] Add logging for job creation events in src/api/handler.py with jobId, status, and request details
+-   [X] T017 [US1] Integrate rate limiter into src/api/handler.py convert function to check rate limits before processing
+-   [X] T018 [P] [US1] Add rate limit error response handling in src/api/handler.py (429 status code with RATE_LIMIT_EXCEEDED error)
+-   [X] T019 [US1] Modify src/api/handler.py convert function to create job with status="pending" instead of calling convert_recipe directly
+-   [X] T020 [US1] Update src/api/handler.py convert function to return JobSubmissionResponse with jobId, status, and message
+-   [X] T021 [US1] Add X-Poll-Interval header (value: 3) to job submission response in src/api/handler.py
+-   [X] T022 [US1] Add async Lambda invocation logic in src/api/handler.py to invoke processor Lambda after job creation
+-   [X] T023 [US1] Update error handling in src/api/handler.py to return appropriate status codes (400 for invalid request, 429 for rate limit, 500 for internal errors)
+-   [X] T024 [US1] Add logging for job creation events in src/api/handler.py with jobId, status, and request details
 
 ## Phase 4: User Story 2 - Check Conversion Status
 

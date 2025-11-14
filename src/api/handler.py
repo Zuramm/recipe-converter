@@ -1,13 +1,17 @@
 """Lambda handler for Recipe Converter API."""
 
 import json
+import os
 import uuid
 from typing import Any, Dict
 
+import boto3
+
 from src.models.request import ConversionRequest
-from src.models.response import ConversionResponse, ErrorResponse
-from src.services.converter import convert_recipe
+from src.models.response import ErrorResponse, JobSubmissionResponse
+from src.services.job_service import create_job_or_return_existing
 from src.utils.logging import setup_logging, get_logger
+from src.utils.rate_limiter import get_rate_limiter
 from src.utils.security import sanitize_string, validate_recipe_id
 
 # Setup logging on module import
@@ -15,9 +19,55 @@ setup_logging()
 logger = get_logger(__name__)
 
 
+def _extract_ip_address(event: Dict[str, Any]) -> str:
+    """
+    Extract client IP address from API Gateway event.
+
+    Args:
+        event: API Gateway event
+
+    Returns:
+        IP address string, defaults to "unknown" if not found
+    """
+    # Try HTTP API v2 format first
+    request_context = event.get("requestContext", {})
+    if "http" in request_context:
+        return request_context["http"].get("sourceIp", "unknown")
+    # Fallback to v1 format
+    if "identity" in request_context:
+        return request_context["identity"].get("sourceIp", "unknown")
+    return "unknown"
+
+
+def _invoke_processor_lambda(job_id: str) -> None:
+    """
+    Asynchronously invoke processor Lambda function.
+
+    Args:
+        job_id: Job identifier to process
+    """
+    try:
+        lambda_client = boto3.client("lambda", region_name=os.getenv("AWS_REGION", "eu-central-1"))
+        function_name = os.getenv("PROCESSOR_FUNCTION_NAME", "recipe-converter-api-dev-processJob")
+
+        lambda_client.invoke(
+            FunctionName=function_name,
+            InvocationType="Event",  # Async invocation
+            Payload=json.dumps({"jobId": job_id}),
+        )
+        logger.info("Processor Lambda invoked asynchronously", extra={"job_id": job_id})
+    except Exception as e:
+        logger.error(
+            "Failed to invoke processor Lambda",
+            extra={"job_id": job_id, "error": str(e)},
+            exc_info=True,
+        )
+        # Don't fail the request if invocation fails - job is already created
+
+
 def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     """
-    Lambda handler for POST /convert endpoint.
+    Lambda handler for POST /convert endpoint (async job submission).
 
     Args:
         event: API Gateway event
@@ -28,9 +78,36 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     """
     # Generate request ID for observability
     request_id = str(uuid.uuid4())
-    headers = {"Content-Type": "application/json", "X-Request-ID": request_id}
+    headers = {
+        "Content-Type": "application/json",
+        "X-Request-ID": request_id,
+        "X-Poll-Interval": "3",
+    }
 
     try:
+        # Extract IP address for rate limiting
+        ip_address = _extract_ip_address(event)
+
+        # Check rate limit
+        rate_limiter = get_rate_limiter()
+        if not rate_limiter.is_allowed(ip_address):
+            logger.warning(
+                "Rate limit exceeded",
+                extra={"request_id": request_id, "ip_address": ip_address},
+            )
+            error_response = ErrorResponse(
+                error={
+                    "code": "RATE_LIMIT_EXCEEDED",
+                    "message": "Too many requests. Please try again later.",
+                    "details": None,
+                }
+            )
+            return {
+                "statusCode": 429,
+                "headers": headers,
+                "body": error_response.model_dump_json(),
+            }
+
         # Parse request body
         if event.get("body") is None:
             logger.error(
@@ -106,71 +183,40 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 "body": error_response.model_dump_json(),
             }
 
-        # Call converter
+        # Create job or return existing
         logger.info(
-            "Processing conversion request",
+            "Creating or retrieving job",
             extra={"request_id": request_id, "recipe_id": request.id},
         )
-        result = convert_recipe(request)
+        job = create_job_or_return_existing(request)
 
-        # Handle response
-        if isinstance(result, ConversionResponse):
-            logger.info(
-                "Conversion request completed successfully",
-                extra={"request_id": request_id, "recipe_id": request.id},
-            )
-            return {
-                "statusCode": 200,
-                "headers": headers,
-                "body": result.model_dump_json(),
-            }
-        elif isinstance(result, ErrorResponse):
-            # Determine status code based on error type
-            error_code = result.error.code
-            if error_code == "INVALID_LANGUAGE" or error_code == "INVALID_REQUEST":
-                status_code = 400
-            elif error_code == "URL_EXTRACTION_FAILED":
-                status_code = 422
-            elif error_code == "VALIDATION_FAILED":
-                status_code = 422
-            elif error_code == "MAX_RETRIES_EXCEEDED":
-                status_code = 422
-            elif error_code == "LLM_API_ERROR":
-                status_code = 500
-            else:
-                status_code = 422
+        # Log job creation
+        logger.info(
+            "Job created/retrieved",
+            extra={
+                "request_id": request_id,
+                "job_id": job.jobId,
+                "status": job.status.value,
+                "recipe_id": request.id,
+            },
+        )
 
-            logger.warning(
-                "Conversion request failed",
-                extra={
-                    "request_id": request_id,
-                    "error_code": error_code,
-                    "recipe_id": request.id,
-                },
-            )
-            return {
-                "statusCode": status_code,
-                "headers": headers,
-                "body": result.model_dump_json(),
-            }
-        else:
-            # Unexpected response type
-            logger.error(
-                "Unexpected response type from converter",
-                extra={"request_id": request_id, "type": type(result)},
-            )
-            error_response = ErrorResponse(
-                error={
-                    "code": "INTERNAL_ERROR",
-                    "message": "Unexpected error occurred",
-                    "details": None,
-                }
-            )
-            return {
-                "statusCode": 500,
-                "headers": headers,
-                "body": error_response.model_dump_json(),
-            }
+        # Invoke processor Lambda asynchronously (only for new jobs)
+        if job.status.value == "pending":
+            _invoke_processor_lambda(job.jobId)
+
+        # Return job submission response
+        response = JobSubmissionResponse(
+            jobId=job.jobId,
+            status=job.status.value,
+            message="Job submitted successfully. Poll /status/{jobId} to check progress.",
+        )
+
+        return {
+            "statusCode": 200,
+            "headers": headers,
+            "body": response.model_dump_json(),
+        }
 
     except Exception as e:
         logger.error(

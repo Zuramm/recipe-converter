@@ -33,6 +33,13 @@ provider:
                       - JobsTable
                       - Arn
                   - index/*
+        - Effect: Allow
+          Action:
+            - lambda:InvokeFunction
+          Resource:
+            - Fn::GetAtt:
+                - ProcessJobFunction
+                - Arn
 
 functions:
   convert:
