@@ -1,0 +1,349 @@
+"""Job service for DynamoDB operations."""
+
+import json
+from datetime import datetime, timezone
+from typing import Optional
+from uuid import uuid4
+
+from botocore.exceptions import ClientError
+
+from src.models.job import ConversionJob, JobStatus, JobError, JobResult
+from src.models.request import ConversionRequest
+from src.utils.dynamodb import get_dynamodb_client, get_jobs_table_name
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+def _job_to_dynamodb_item(job: ConversionJob) -> dict:
+    """
+    Convert ConversionJob Pydantic model to DynamoDB item format.
+
+    Args:
+        job: ConversionJob model instance
+
+    Returns:
+        Dictionary in DynamoDB item format
+    """
+    item = {
+        "jobId": {"S": job.jobId},
+        "status": {"S": job.status.value},
+        "createdAt": {"S": job.createdAt.isoformat()},
+        "updatedAt": {"S": job.updatedAt.isoformat()},
+        "request": {
+            "M": {
+                "url": {"S": str(job.request.url)},
+                "id": {"S": job.request.id},
+                "language": {"S": job.request.language},
+            }
+        },
+        "ttl": {"N": str(job.ttl)},
+    }
+
+    if job.completedAt:
+        item["completedAt"] = {"S": job.completedAt.isoformat()}
+
+    if job.result:
+        # Serialize recipe to JSON string for DynamoDB
+        recipe_json = job.result.recipe.model_dump_json()
+        item["result"] = {"M": {"recipe": {"S": recipe_json}}}
+        # Also parse it back to M format for better querying (optional, but cleaner)
+        # For now, storing as JSON string is simpler
+
+    if job.error:
+        error_dict = {
+            "code": {"S": job.error.code},
+            "message": {"S": job.error.message},
+        }
+        if job.error.details:
+            error_dict["details"] = {"S": json.dumps(job.error.details)}
+        item["error"] = {"M": error_dict}
+
+    # Add GSI attributes for duplicate detection
+    item["url"] = {"S": str(job.request.url)}
+    item["id-language"] = {"S": f"{job.request.id}#{job.request.language}"}
+
+    return item
+
+
+def _dynamodb_item_to_job(item: dict) -> ConversionJob:
+    """
+    Convert DynamoDB item to ConversionJob Pydantic model.
+
+    Args:
+        item: DynamoDB item dictionary
+
+    Returns:
+        ConversionJob model instance
+    """
+
+    # Helper to extract string values
+    def get_str(key: str) -> str:
+        return item[key]["S"]
+
+    def get_optional_str(key: str) -> Optional[str]:
+        return item.get(key, {}).get("S")
+
+    def get_map(key: str) -> dict:
+        return item[key]["M"]
+
+    # Parse timestamps
+    created_at = datetime.fromisoformat(get_str("createdAt"))
+    updated_at = datetime.fromisoformat(get_str("updatedAt"))
+    completed_at = None
+    if "completedAt" in item:
+        completed_at = datetime.fromisoformat(get_str("completedAt"))
+
+    # Parse request
+    request_map = get_map("request")
+    request = ConversionRequest(
+        url=request_map["url"]["S"],
+        id=request_map["id"]["S"],
+        language=request_map["language"]["S"],
+    )
+
+    # Parse result
+    result = None
+    if "result" in item:
+        result_map = get_map("result")
+        recipe_json = result_map["recipe"]["S"]
+        from src.models.recipe import Recipe
+
+        recipe = Recipe.model_validate_json(recipe_json)
+        result = JobResult(recipe=recipe)
+
+    # Parse error
+    error = None
+    if "error" in item:
+        error_map = get_map("error")
+        error_details = None
+        if "details" in error_map:
+            details_str = error_map["details"]["S"]
+            error_details = json.loads(details_str) if details_str else None
+        error = JobError(
+            code=error_map["code"]["S"],
+            message=error_map["message"]["S"],
+            details=error_details,
+        )
+
+    return ConversionJob(
+        jobId=get_str("jobId"),
+        status=JobStatus(get_str("status")),
+        createdAt=created_at,
+        updatedAt=updated_at,
+        completedAt=completed_at,
+        request=request,
+        result=result,
+        error=error,
+        ttl=int(item["ttl"]["N"]),
+    )
+
+
+def create_job(request: ConversionRequest) -> ConversionJob:
+    """
+    Create a new conversion job in DynamoDB.
+
+    Args:
+        request: Conversion request
+
+    Returns:
+        Created ConversionJob instance
+    """
+    now = datetime.now(timezone.utc)
+    ttl_timestamp = int((now.timestamp() + 24 * 60 * 60))  # 24 hours from now
+
+    job = ConversionJob(
+        jobId=str(uuid4()),
+        status=JobStatus.PENDING,
+        createdAt=now,
+        updatedAt=now,
+        completedAt=None,
+        request=request,
+        result=None,
+        error=None,
+        ttl=ttl_timestamp,
+    )
+
+    dynamodb = get_dynamodb_client()
+    table_name = get_jobs_table_name()
+
+    try:
+        item = _job_to_dynamodb_item(job)
+        dynamodb.put_item(TableName=table_name, Item=item)
+        logger.info(
+            "Job created successfully",
+            extra={"job_id": job.jobId, "status": job.status.value},
+        )
+        return job
+    except ClientError as e:
+        logger.error(
+            "Failed to create job in DynamoDB",
+            extra={"job_id": job.jobId, "error": str(e)},
+            exc_info=True,
+        )
+        raise
+
+
+def get_job(job_id: str) -> Optional[ConversionJob]:
+    """
+    Retrieve a job by job ID from DynamoDB.
+
+    Args:
+        job_id: Job identifier
+
+    Returns:
+        ConversionJob if found, None otherwise
+    """
+    dynamodb = get_dynamodb_client()
+    table_name = get_jobs_table_name()
+
+    try:
+        response = dynamodb.get_item(TableName=table_name, Key={"jobId": {"S": job_id}})
+        if "Item" not in response:
+            return None
+        return _dynamodb_item_to_job(response["Item"])
+    except ClientError as e:
+        logger.error(
+            "Failed to retrieve job from DynamoDB",
+            extra={"job_id": job_id, "error": str(e)},
+            exc_info=True,
+        )
+        raise
+
+
+def update_job_status(
+    job_id: str,
+    status: JobStatus,
+    result: Optional[JobResult] = None,
+    error: Optional[JobError] = None,
+) -> ConversionJob:
+    """
+    Update job status and related fields in DynamoDB.
+
+    Args:
+        job_id: Job identifier
+        status: New job status
+        result: Optional result (for completed jobs)
+        error: Optional error (for failed jobs)
+
+    Returns:
+        Updated ConversionJob instance
+
+    Raises:
+        ValueError: If job not found
+    """
+    now = datetime.now(timezone.utc)
+    dynamodb = get_dynamodb_client()
+    table_name = get_jobs_table_name()
+
+    # Build update expression
+    update_expr = "SET #status = :status, updatedAt = :updatedAt"
+    expr_attr_names = {"#status": "status"}
+    expr_attr_values = {
+        ":status": {"S": status.value},
+        ":updatedAt": {"S": now.isoformat()},
+    }
+
+    # Add completedAt if status is completed or failed
+    if status in (JobStatus.COMPLETED, JobStatus.FAILED):
+        update_expr += ", completedAt = :completedAt"
+        expr_attr_values[":completedAt"] = {"S": now.isoformat()}
+
+    # Add result if provided
+    if result:
+        recipe_json = result.recipe.model_dump_json()
+        update_expr += ", #result = :result"
+        expr_attr_names["#result"] = "result"
+        expr_attr_values[":result"] = {"M": {"recipe": {"S": recipe_json}}}
+
+    # Add error if provided
+    if error:
+        error_dict = {
+            "code": {"S": error.code},
+            "message": {"S": error.message},
+        }
+        if error.details:
+            error_dict["details"] = {"S": json.dumps(error.details)}
+        update_expr += ", #error = :error"
+        expr_attr_names["#error"] = "error"
+        expr_attr_values[":error"] = {"M": error_dict}
+
+    try:
+        response = dynamodb.update_item(
+            TableName=table_name,
+            Key={"jobId": {"S": job_id}},
+            UpdateExpression=update_expr,
+            ExpressionAttributeNames=expr_attr_names,
+            ExpressionAttributeValues=expr_attr_values,
+            ReturnValues="ALL_NEW",
+        )
+        return _dynamodb_item_to_job(response["Attributes"])
+    except ClientError as e:
+        logger.error(
+            "Failed to update job in DynamoDB",
+            extra={"job_id": job_id, "status": status.value, "error": str(e)},
+            exc_info=True,
+        )
+        raise
+
+
+def find_duplicate_job(url: str, recipe_id: str, language: str) -> Optional[ConversionJob]:
+    """
+    Find existing job by URL, ID, and language using GSI.
+
+    Args:
+        url: Recipe URL
+        recipe_id: Recipe identifier
+        language: Language code
+
+    Returns:
+        Existing ConversionJob if found, None otherwise
+    """
+    dynamodb = get_dynamodb_client()
+    table_name = get_jobs_table_name()
+    id_language_key = f"{recipe_id}#{language}"
+
+    try:
+        response = dynamodb.query(
+            TableName=table_name,
+            IndexName="url-id-language-index",
+            KeyConditionExpression="url = :url AND #id_lang = :id_lang",
+            ExpressionAttributeNames={"#id_lang": "id-language"},
+            ExpressionAttributeValues={
+                ":url": {"S": url},
+                ":id_lang": {"S": id_language_key},
+            },
+        )
+
+        items = response.get("Items", [])
+        if not items:
+            return None
+
+        # Filter for active jobs (pending, processing, or recently completed)
+        now = datetime.now(timezone.utc)
+        cutoff_time = now.timestamp() - (24 * 60 * 60)  # 24 hours ago
+
+        for item in items:
+            job = _dynamodb_item_to_job(item)
+            # Return if pending or processing
+            if job.status in (JobStatus.PENDING, JobStatus.PROCESSING):
+                return job
+            # Return if completed within 24 hours
+            if job.status == JobStatus.COMPLETED and job.completedAt:
+                if job.completedAt.timestamp() > cutoff_time:
+                    return job
+            # Skip failed jobs (allow retry)
+
+        return None
+    except ClientError as e:
+        logger.error(
+            "Failed to query duplicate jobs from DynamoDB",
+            extra={
+                "url": url,
+                "recipe_id": recipe_id,
+                "language": language,
+                "error": str(e),
+            },
+            exc_info=True,
+        )
+        raise
