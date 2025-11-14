@@ -61,10 +61,10 @@ All user stories are P1 priority and can be implemented in sequence:
 
 ### Tasks
 
-- [ ] T006 Create src/models/job.py with JobStatus enum (pending, processing, completed, failed)
-- [ ] T007 Create src/models/job.py with JobError model (code, message, details fields)
-- [ ] T008 Create src/models/job.py with JobResult model (recipe field)
-- [ ] T009 Create src/models/job.py with ConversionJob model (jobId, status, createdAt, updatedAt, completedAt, request, result, error, ttl fields)
+- [X] T006 Create src/models/job.py with JobStatus enum (pending, processing, completed, failed)
+- [X] T007 Create src/models/job.py with JobError model (code, message, details fields)
+- [X] T008 Create src/models/job.py with JobResult model (recipe field)
+- [X] T009 Create src/models/job.py with ConversionJob model (jobId, status, createdAt, updatedAt, completedAt, request, result, error, ttl fields)
 - [ ] T010 Create src/services/job_service.py with create_job function to persist job to DynamoDB
 - [ ] T011 Create src/services/job_service.py with get_job function to retrieve job by jobId from DynamoDB
 - [ ] T012 Create src/services/job_service.py with update_job_status function to update job status and timestamps
