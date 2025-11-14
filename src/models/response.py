@@ -37,3 +37,11 @@ class ErrorInfo(BaseModel):
 
 # Update forward reference
 ErrorResponse.model_rebuild()
+
+
+class JobSubmissionResponse(BaseModel):
+    """Response for job submission endpoint."""
+
+    jobId: str = Field(..., description="Unique job identifier")
+    status: str = Field(..., description="Current job status")
+    message: str = Field(..., description="Human-readable message")

@@ -71,7 +71,7 @@ All user stories are P1 priority and can be implemented in sequence:
 -   [x] T011 Create src/services/job_service.py with get_job function to retrieve job by jobId from DynamoDB
 -   [x] T012 Create src/services/job_service.py with update_job_status function to update job status and timestamps
 -   [x] T013 Create src/services/job_service.py with find_duplicate_job function to query GSI by url+id+language
--   [X] T014 Create src/utils/rate_limiter.py with in-memory rate limiting implementation (10 requests per minute per IP)
+-   [x] T014 Create src/utils/rate_limiter.py with in-memory rate limiting implementation (10 requests per minute per IP)
 
 ## Phase 3: User Story 1 - Submit Recipe Conversion Request
 
