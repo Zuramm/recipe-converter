@@ -48,6 +48,12 @@ functions:
       - httpApi:
           path: /convert
           method: post
+  getJobStatus:
+    handler: src/api/handler.get_job_status
+    events:
+      - httpApi:
+          path: /status/{jobId}
+          method: get
 
 plugins:
   - serverless-python-requirements

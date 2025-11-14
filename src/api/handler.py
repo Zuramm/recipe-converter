@@ -2,13 +2,15 @@
 
 import json
 import os
+import re
 import uuid
 from typing import Any, Dict
 
 import boto3
 
 from src.models.request import ConversionRequest
-from src.models.response import ErrorResponse, JobSubmissionResponse
+from src.models.response import ErrorResponse, JobStatusResponse, JobSubmissionResponse
+from src.services.job_service import get_job
 from src.services.job_service import create_job_or_return_existing
 from src.utils.logging import setup_logging, get_logger
 from src.utils.rate_limiter import get_rate_limiter
@@ -221,6 +223,166 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     except Exception as e:
         logger.error(
             "Unexpected error in Lambda handler",
+            extra={"request_id": request_id, "error": str(e)},
+            exc_info=True,
+        )
+        error_response = ErrorResponse(
+            error={
+                "code": "INTERNAL_ERROR",
+                "message": "An unexpected error occurred",
+                "details": None,
+            }
+        )
+        return {
+            "statusCode": 500,
+            "headers": headers,
+            "body": error_response.model_dump_json(),
+        }
+
+
+def _is_valid_uuid(job_id: str) -> bool:
+    """
+    Validate that job ID is a valid UUID format.
+
+    Args:
+        job_id: Job identifier string
+
+    Returns:
+        True if valid UUID format, False otherwise
+    """
+    uuid_pattern = re.compile(
+        r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        re.IGNORECASE,
+    )
+    return bool(uuid_pattern.match(job_id))
+
+
+def get_job_status(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
+    """
+    Lambda handler for GET /status/{jobId} endpoint.
+
+    Args:
+        event: API Gateway event
+        context: Lambda context
+
+    Returns:
+        API Gateway response with status code and body
+    """
+    # Generate request ID for observability
+    request_id = str(uuid.uuid4())
+    headers = {
+        "Content-Type": "application/json",
+        "X-Request-ID": request_id,
+    }
+
+    try:
+        # Extract job ID from path parameters
+        path_parameters = event.get("pathParameters") or {}
+        job_id = path_parameters.get("jobId")
+
+        if not job_id:
+            logger.error(
+                "Missing job ID in path parameters",
+                extra={"request_id": request_id},
+            )
+            error_response = ErrorResponse(
+                error={
+                    "code": "INVALID_REQUEST",
+                    "message": "Job ID is required in path",
+                    "details": None,
+                }
+            )
+            return {
+                "statusCode": 400,
+                "headers": headers,
+                "body": error_response.model_dump_json(),
+            }
+
+        # Validate job ID format (UUID)
+        if not _is_valid_uuid(job_id):
+            logger.error(
+                "Invalid job ID format",
+                extra={"request_id": request_id, "job_id": job_id},
+            )
+            error_response = ErrorResponse(
+                error={
+                    "code": "INVALID_REQUEST",
+                    "message": "Invalid job ID format. Must be a valid UUID.",
+                    "details": None,
+                }
+            )
+            return {
+                "statusCode": 400,
+                "headers": headers,
+                "body": error_response.model_dump_json(),
+            }
+
+        # Retrieve job from DynamoDB
+        logger.info(
+            "Retrieving job status",
+            extra={"request_id": request_id, "job_id": job_id},
+        )
+        job = get_job(job_id)
+
+        if not job:
+            logger.warning(
+                "Job not found",
+                extra={"request_id": request_id, "job_id": job_id},
+            )
+            error_response = ErrorResponse(
+                error={
+                    "code": "JOB_NOT_FOUND",
+                    "message": "Job not found or expired",
+                    "details": None,
+                }
+            )
+            return {
+                "statusCode": 404,
+                "headers": headers,
+                "body": error_response.model_dump_json(),
+            }
+
+        # Build response based on job status
+        response_data = {
+            "jobId": job.jobId,
+            "status": job.status.value,
+            "createdAt": job.createdAt,
+            "updatedAt": job.updatedAt,
+            "completedAt": job.completedAt,
+        }
+
+        # Add result if completed
+        if job.status.value == "completed" and job.result:
+            response_data["result"] = job.result
+
+        # Add error if failed
+        if job.status.value == "failed" and job.error:
+            response_data["error"] = job.error
+
+        # Add poll interval header for pending/processing status
+        if job.status.value in ("pending", "processing"):
+            headers["X-Poll-Interval"] = "3"
+
+        # Log status query
+        logger.info(
+            "Job status retrieved",
+            extra={
+                "request_id": request_id,
+                "job_id": job_id,
+                "status": job.status.value,
+            },
+        )
+
+        response = JobStatusResponse(**response_data)
+        return {
+            "statusCode": 200,
+            "headers": headers,
+            "body": response.model_dump_json(),
+        }
+
+    except Exception as e:
+        logger.error(
+            "Unexpected error in get_job_status handler",
             extra={"request_id": request_id, "error": str(e)},
             exc_info=True,
         )
