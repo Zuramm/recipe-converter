@@ -81,8 +81,8 @@ All user stories are P1 priority and can be implemented in sequence:
 
 ### Tasks
 
--   [X] T015 [P] [US1] Create JobSubmissionResponse model in src/models/response.py
--   [X] T016 [P] [US1] Implement create_job_or_return_existing function in src/services/job_service.py with duplicate detection logic
+-   [x] T015 [P] [US1] Create JobSubmissionResponse model in src/models/response.py
+-   [x] T016 [P] [US1] Implement create_job_or_return_existing function in src/services/job_service.py with duplicate detection logic
 -   [ ] T017 [US1] Integrate rate limiter into src/api/handler.py convert function to check rate limits before processing
 -   [ ] T018 [P] [US1] Add rate limit error response handling in src/api/handler.py (429 status code with RATE_LIMIT_EXCEEDED error)
 -   [ ] T019 [US1] Modify src/api/handler.py convert function to create job with status="pending" instead of calling convert_recipe directly

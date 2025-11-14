@@ -347,3 +347,36 @@ def find_duplicate_job(url: str, recipe_id: str, language: str) -> Optional[Conv
             exc_info=True,
         )
         raise
+
+
+def create_job_or_return_existing(request: ConversionRequest) -> ConversionJob:
+    """
+    Create a new job or return existing job if duplicate found.
+
+    Checks for existing jobs with same URL, ID, and language before creating.
+
+    Args:
+        request: Conversion request
+
+    Returns:
+        ConversionJob instance (newly created or existing)
+    """
+    # Check for duplicate job
+    existing_job = find_duplicate_job(
+        url=str(request.url), recipe_id=request.id, language=request.language
+    )
+
+    if existing_job:
+        logger.info(
+            "Duplicate job found, returning existing job",
+            extra={
+                "job_id": existing_job.jobId,
+                "url": str(request.url),
+                "recipe_id": request.id,
+                "language": request.language,
+            },
+        )
+        return existing_job
+
+    # Create new job
+    return create_job(request)
