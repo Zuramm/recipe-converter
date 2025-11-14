@@ -5,6 +5,16 @@
 **Status**: Draft  
 **Input**: User description: "currently the http request takes up to 60s, but lambda only allow a timeout up to 30s. I don't think it's feasible to have a response consistently under 30s and we need something more sophisticated that a simple post request. What can be done here?"
 
+## Clarifications
+
+### Session 2025-01-27
+
+-   Q: How long should completed and failed jobs be retained before automatic deletion? → A: 24 hours after completion
+-   Q: What should happen when a job remains in "processing" state for an extended period without completing? → A: Automatically mark as failed after a timeout period (5 minutes)
+-   Q: How should the system handle duplicate conversion requests (same URL, ID, and language)? → A: Return existing job ID if a matching job is in progress or recently completed (within retention period)
+-   Q: Should the system implement rate limiting or throttling to prevent abuse or manage resource usage? → A: Rate limit per client/IP (e.g., 10 requests per minute per IP)
+-   Q: Should the system provide guidance on polling frequency, and if so, what should be recommended? → A: Document recommended interval in API response/headers (e.g., "poll every 2-5 seconds")
+
 ## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - Submit Recipe Conversion Request (Priority: P1)
@@ -17,9 +27,10 @@ A user or system needs to submit a recipe conversion request without waiting for
 
 **Acceptance Scenarios**:
 
-1. **Given** a valid recipe URL, recipe ID, and target language, **When** the conversion endpoint is called, **Then** the system immediately returns a job ID and status indicating the request was accepted
+1. **Given** a valid recipe URL, recipe ID, and target language, **When** the conversion endpoint is called, **Then** the system immediately returns a job ID and status indicating the request was accepted. If a matching job already exists, the system returns the existing job ID
 2. **Given** an invalid request (missing required fields, invalid format), **When** the conversion endpoint is called, **Then** the system returns an error response immediately without creating a job
 3. **Given** a valid request, **When** the conversion endpoint is called, **Then** the system validates the request and initiates background processing, returning a response within 5 seconds
+4. **Given** a client that has exceeded the rate limit (e.g., more than 10 requests per minute), **When** the conversion endpoint is called, **Then** the system returns an error response indicating rate limit exceeded without creating a job
 
 ---
 
@@ -74,13 +85,13 @@ The system must process recipe conversions that may take longer than the serverl
 
 ### Edge Cases
 
--   **Job status persistence**: How long should job status and results be retained after completion? What happens when a user requests status for a very old job?
--   **Concurrent requests**: How does the system handle multiple conversion requests submitted simultaneously by the same or different users?
--   **Job expiration**: Should jobs expire after a certain period? What happens to jobs that never complete (stuck in processing state)?
--   **Status polling frequency**: What is the recommended polling interval for clients? Should the system provide guidance on polling behavior?
+-   **Job status persistence**: Job status and results are retained for 24 hours after completion, then automatically deleted. When a user requests status for an expired job, the system returns an error indicating the job was not found or has expired
+-   **Concurrent requests**: The system handles multiple conversion requests submitted simultaneously. Rate limiting is applied per client/IP (e.g., 10 requests per minute) to prevent abuse and manage resource usage. When rate limit is exceeded, the system returns an error response indicating the rate limit has been exceeded
+-   **Job expiration**: Jobs that remain in processing state for more than 5 minutes are automatically marked as failed with a timeout error. This prevents jobs from remaining stuck indefinitely and allows users to retry if needed
+-   **Status polling frequency**: The system provides polling guidance in status endpoint responses (e.g., recommended interval of 2-5 seconds) to help clients poll efficiently without overloading the system. This guidance may be included in response headers or body
 -   **Partial results**: If a conversion fails partway through, can the system provide partial results or progress information?
 -   **Job cancellation**: Should users be able to cancel in-progress conversions? What happens to resources if a job is cancelled?
--   **Duplicate requests**: What happens if the same recipe URL, ID, and language are submitted multiple times? Should the system detect and reuse existing results?
+-   **Duplicate requests**: If the same recipe URL, ID, and language are submitted multiple times, the system detects an existing matching job (in progress or completed within the 24-hour retention period) and returns the existing job ID instead of creating a duplicate job. This prevents redundant processing and reduces costs
 -   **Storage limits**: What happens when the system reaches storage capacity for job data? Should there be automatic cleanup of old jobs?
 
 ## Requirements _(mandatory)_
@@ -89,18 +100,21 @@ The system must process recipe conversions that may take longer than the serverl
 
 -   **FR-001**: System MUST provide an endpoint that accepts recipe URL, recipe ID, and target language as input parameters and immediately returns a job identifier without waiting for conversion to complete
 -   **FR-002**: System MUST validate request parameters (URL, ID, language) before creating a job and return an error response immediately if validation fails
--   **FR-003**: System MUST create a job record with a unique identifier when a valid conversion request is received
+-   **FR-003**: System MUST create a job record with a unique identifier when a valid conversion request is received. If an existing job with the same recipe URL, ID, and language exists and is still valid (in progress or completed within the retention period), the system MUST return the existing job ID instead of creating a new job
 -   **FR-004**: System MUST process conversion jobs asynchronously in the background, allowing processing to continue beyond serverless function timeout limits
--   **FR-005**: System MUST provide a status endpoint that accepts a job ID and returns the current status of the conversion job
+-   **FR-005**: System MUST provide a status endpoint that accepts a job ID and returns the current status of the conversion job. The response MUST include polling guidance (e.g., recommended interval of 2-5 seconds) in response headers or body to help clients poll efficiently
 -   **FR-006**: System MUST support status values including: pending (job created but not started), processing (conversion in progress), completed (conversion finished successfully), and failed (conversion failed with error)
 -   **FR-007**: System MUST return the converted recipe JSON when querying status for a completed job
--   **FR-008**: System MUST return error details when querying status for a failed job, including error code and message
--   **FR-009**: System MUST return an error response when querying status for a non-existent or invalid job ID
+-   **FR-008**: System MUST return error details when querying status for a failed job, including error code and message. Failed jobs include those that failed during processing, exceeded timeout limits, or were automatically marked as failed due to being stuck in processing state
+-   **FR-009**: System MUST return an error response when querying status for a non-existent, invalid, or expired job ID
 -   **FR-010**: System MUST perform the same validation checks on converted recipes as the synchronous implementation (JSON schema validation, step tree validation, index validation)
 -   **FR-011**: System MUST support the same retry logic for validation failures as the synchronous implementation (up to 3 retries, 4 total attempts)
 -   **FR-012**: System MUST update job status appropriately as processing progresses (pending → processing → completed/failed)
 -   **FR-013**: System MUST return the initial job response (with job ID) within 5 seconds of receiving a valid request, regardless of how long the actual conversion takes
 -   **FR-014**: System MUST handle job status and result data storage reliably, ensuring data is available for retrieval after processing completes
+-   **FR-015**: System MUST automatically delete completed and failed jobs 24 hours after completion, returning an error when querying status for expired jobs
+-   **FR-016**: System MUST automatically mark jobs as failed if they remain in processing state for more than 5 minutes, including an error code indicating timeout
+-   **FR-017**: System MUST implement rate limiting per client/IP address (e.g., 10 requests per minute per IP) and return an error response when the rate limit is exceeded, preventing abuse and managing resource usage
 
 ### Key Entities _(include if feature involves data)_
 
@@ -124,7 +138,7 @@ The system must process recipe conversions that may take longer than the serverl
 
 -   Job status and results need to be stored persistently to survive serverless function invocations and allow retrieval after processing completes
 -   Clients will poll the status endpoint to check for completion rather than requiring webhook callbacks
--   Job data should be retained for a reasonable period (e.g., 24-48 hours) to allow clients time to retrieve results
+-   Job data is retained for 24 hours after completion to allow clients time to retrieve results, then automatically deleted
 -   The async implementation should maintain backward compatibility with existing conversion logic and validation rules
 -   Multiple concurrent conversion jobs can be processed simultaneously
 -   Job identifiers are unique and can be used to track and retrieve job status and results
