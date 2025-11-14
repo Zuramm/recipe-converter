@@ -49,7 +49,7 @@ All user stories are P1 priority and can be implemented in sequence:
 
 ### Tasks
 
-- [ ] T001 Install boto3 dependency in requirements.txt
+- [X] T001 Install boto3 dependency in requirements.txt
 - [ ] T002 Create DynamoDB table configuration in serverless.yml for recipe-converter-jobs table
 - [ ] T003 Add DynamoDB table name to environment variables in serverless.yml
 - [ ] T004 Update serverless.yml to include IAM permissions for DynamoDB operations (GetItem, PutItem, UpdateItem, Query)
