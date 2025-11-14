@@ -100,7 +100,7 @@ All user stories are P1 priority and can be implemented in sequence:
 
 ### Tasks
 
--   [ ] T025 [US2] Create JobStatusResponse model in src/models/response.py with jobId, status, createdAt, updatedAt, completedAt, result, error fields
+-   [x] T025 [US2] Create JobStatusResponse model in src/models/response.py with jobId, status, createdAt, updatedAt, completedAt, result, error fields
 -   [ ] T026 [US2] Create new Lambda handler function get_job_status in src/api/handler.py for GET /status/{jobId} endpoint
 -   [ ] T027 [US2] Implement jobId validation (UUID format) in src/api/handler.py get_job_status function
 -   [ ] T028 [US2] Implement job retrieval by jobId in src/api/handler.py get_job_status function using job_service.get_job
