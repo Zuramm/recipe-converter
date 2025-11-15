@@ -101,14 +101,14 @@ All user stories are P1 priority and can be implemented in sequence:
 ### Tasks
 
 -   [x] T025 [US2] Create JobStatusResponse model in src/models/response.py with jobId, status, createdAt, updatedAt, completedAt, result, error fields
--   [X] T026 [US2] Create new Lambda handler function get_job_status in src/api/handler.py for GET /status/{jobId} endpoint
--   [X] T027 [US2] Implement jobId validation (UUID format) in src/api/handler.py get_job_status function
--   [X] T028 [US2] Implement job retrieval by jobId in src/api/handler.py get_job_status function using job_service.get_job
--   [X] T029 [US2] Add job not found error handling (404 status) in src/api/handler.py get_job_status function for expired or invalid job IDs
--   [X] T030 [US2] Format JobStatusResponse with appropriate fields based on job status in src/api/handler.py get_job_status function
--   [X] T031 [US2] Add X-Poll-Interval header (value: 3) to status response for pending/processing status in src/api/handler.py
--   [X] T032 [US2] Add logging for status query events in src/api/handler.py with jobId and status
--   [X] T033 [US2] Update serverless.yml to add GET /status/{jobId} route for get_job_status handler
+-   [x] T026 [US2] Create new Lambda handler function get_job_status in src/api/handler.py for GET /status/{jobId} endpoint
+-   [x] T027 [US2] Implement jobId validation (UUID format) in src/api/handler.py get_job_status function
+-   [x] T028 [US2] Implement job retrieval by jobId in src/api/handler.py get_job_status function using job_service.get_job
+-   [x] T029 [US2] Add job not found error handling (404 status) in src/api/handler.py get_job_status function for expired or invalid job IDs
+-   [x] T030 [US2] Format JobStatusResponse with appropriate fields based on job status in src/api/handler.py get_job_status function
+-   [x] T031 [US2] Add X-Poll-Interval header (value: 3) to status response for pending/processing status in src/api/handler.py
+-   [x] T032 [US2] Add logging for status query events in src/api/handler.py with jobId and status
+-   [x] T033 [US2] Update serverless.yml to add GET /status/{jobId} route for get_job_status handler
 
 ## Phase 5: User Story 3 - Retrieve Completed Conversion Result
 
@@ -118,8 +118,8 @@ All user stories are P1 priority and can be implemented in sequence:
 
 ### Tasks
 
--   [ ] T034 [US3] Verify JobStatusResponse.result.recipe is populated when status="completed" in src/api/handler.py get_job_status function
--   [ ] T035 [US3] Add validation that result.recipe matches Recipe schema when status="completed" in src/services/job_service.py
+-   [x] T034 [US3] Verify JobStatusResponse.result.recipe is populated when status="completed" in src/api/handler.py get_job_status function
+-   [x] T035 [US3] Add validation that result.recipe matches Recipe schema when status="completed" in src/services/job_service.py
 -   [ ] T036 [US3] Add test case in tests/integration/test_api.py to verify completed job returns recipe in result field
 
 ## Phase 6: User Story 4 - Handle Long-Running Conversions

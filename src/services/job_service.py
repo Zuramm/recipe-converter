@@ -9,6 +9,11 @@ from botocore.exceptions import ClientError
 
 from src.models.job import ConversionJob, JobStatus, JobError, JobResult
 from src.models.request import ConversionRequest
+from src.services.validator import (
+    validate_json_schema,
+    validate_indices,
+    validate_tree_structure,
+)
 from src.utils.dynamodb import get_dynamodb_client, get_jobs_table_name
 from src.utils.logging import get_logger
 
@@ -230,8 +235,31 @@ def update_job_status(
         Updated ConversionJob instance
 
     Raises:
-        ValueError: If job not found
+        ValueError: If job not found or result validation fails
     """
+    # Validate result.recipe matches Recipe schema when status is completed
+    if status == JobStatus.COMPLETED and result:
+        recipe = result.recipe
+        # Convert Pydantic model to dict for validation
+        recipe_dict = recipe.model_dump()
+        # Validate JSON schema
+        schema_errors = validate_json_schema(recipe_dict)
+        if schema_errors:
+            raise ValueError(f"Recipe validation failed: {[e.message for e in schema_errors]}")
+        # Validate indices
+        index_errors = validate_indices(recipe_dict)
+        if index_errors:
+            raise ValueError(f"Index validation failed: {[e.message for e in index_errors]}")
+        # Validate tree structure
+        tree_errors = validate_tree_structure(recipe_dict)
+        if tree_errors:
+            raise ValueError(
+                f"Tree structure validation failed: {[e.message for e in tree_errors]}"
+            )
+        logger.info(
+            "Recipe validation passed for completed job",
+            extra={"job_id": job_id},
+        )
     now = datetime.now(timezone.utc)
     dynamodb = get_dynamodb_client()
     table_name = get_jobs_table_name()
