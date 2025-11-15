@@ -717,8 +717,8 @@ Submit a recipe conversion request. Returns a job ID immediately and processes t
 
 ```json
 {
-  "jobId": "550e8400-e29b-41d4-a716-446655440000",
-  "status": "pending"
+    "jobId": "550e8400-e29b-41d4-a716-446655440000",
+    "status": "pending"
 }
 ```
 
@@ -735,30 +735,34 @@ Submit a recipe conversion request. Returns a job ID immediately and processes t
 ```
 
 **Rate Limiting:**
-- Maximum 10 requests per IP address per minute
-- Returns `429 Too Many Requests` if limit exceeded
+
+-   Maximum 10 requests per IP address per minute
+-   Returns `429 Too Many Requests` if limit exceeded
 
 ### GET /status/{jobId}
 
 Check the status of a conversion job and retrieve the result when completed.
 
 **Path Parameters:**
-- `jobId` (required): UUID of the job
+
+-   `jobId` (required): UUID of the job
 
 **Success Response (200 OK):**
 
 **Pending/Processing Status:**
+
 ```json
 {
-  "jobId": "550e8400-e29b-41d4-a716-446655440000",
-  "status": "processing",
-  "createdAt": "2024-01-15T10:30:00Z",
-  "updatedAt": "2024-01-15T10:30:05Z",
-  "completedAt": null
+    "jobId": "550e8400-e29b-41d4-a716-446655440000",
+    "status": "processing",
+    "createdAt": "2024-01-15T10:30:00Z",
+    "updatedAt": "2024-01-15T10:30:05Z",
+    "completedAt": null
 }
 ```
 
 **Completed Status:**
+
 ```json
 {
   "jobId": "550e8400-e29b-41d4-a716-446655440000",
@@ -782,6 +786,7 @@ Check the status of a conversion job and retrieve the result when completed.
 ```
 
 **Failed Status:**
+
 ```json
 {
   "jobId": "550e8400-e29b-41d4-a716-446655440000",
@@ -798,18 +803,20 @@ Check the status of a conversion job and retrieve the result when completed.
 ```
 
 **Error Response (404 Not Found):**
+
 ```json
 {
-  "error": {
-    "code": "JOB_NOT_FOUND",
-    "message": "Job not found or expired",
-    "details": null
-  }
+    "error": {
+        "code": "JOB_NOT_FOUND",
+        "message": "Job not found or expired",
+        "details": null
+    }
 }
 ```
 
 **Response Headers:**
-- `X-Poll-Interval`: Recommended polling interval in seconds (default: 3) for pending/processing jobs
+
+-   `X-Poll-Interval`: Recommended polling interval in seconds (default: 3) for pending/processing jobs
 
 ## Async API Usage Examples
 
@@ -834,19 +841,19 @@ if response.status_code == 202:
     job_data = response.json()
     job_id = job_data["jobId"]
     print(f"Job submitted: {job_id}")
-    
+
     # Poll for status
     poll_interval = int(response.headers.get("X-Poll-Interval", 3))
-    
+
     while True:
         status_response = requests.get(
             f"https://your-api-endpoint/status/{job_id}"
         )
-        
+
         if status_response.status_code == 200:
             job_status = status_response.json()
             status = job_status["status"]
-            
+
             if status == "completed":
                 recipe = job_status["result"]["recipe"]
                 print("Conversion completed!")
@@ -887,7 +894,7 @@ echo "Job ID: $JOB_ID"
 # Poll for status
 while true; do
   STATUS=$(curl -s https://your-api-endpoint/status/$JOB_ID | jq -r '.status')
-  
+
   if [ "$STATUS" = "completed" ]; then
     echo "Conversion completed!"
     curl -s https://your-api-endpoint/status/$JOB_ID | jq '.result.recipe'
@@ -908,25 +915,27 @@ done
 1. **Use the `X-Poll-Interval` header**: The API returns a recommended polling interval in the response headers. Use this value to avoid unnecessary requests.
 
 2. **Exponential backoff**: For production applications, consider implementing exponential backoff:
-   ```python
-   poll_interval = 3
-   max_interval = 30
-   
-   while True:
-       # Check status
-       if status == "pending" or status == "processing":
-           time.sleep(poll_interval)
-           poll_interval = min(poll_interval * 1.5, max_interval)
-   ```
+
+    ```python
+    poll_interval = 3
+    max_interval = 30
+
+    while True:
+        # Check status
+        if status == "pending" or status == "processing":
+            time.sleep(poll_interval)
+            poll_interval = min(poll_interval * 1.5, max_interval)
+    ```
 
 3. **Timeout handling**: Set a maximum polling duration (e.g., 5 minutes) to avoid infinite loops:
-   ```python
-   start_time = time.time()
-   max_wait_time = 300  # 5 minutes
-   
-   while time.time() - start_time < max_wait_time:
-       # Poll for status
-   ```
+
+    ```python
+    start_time = time.time()
+    max_wait_time = 300  # 5 minutes
+
+    while time.time() - start_time < max_wait_time:
+        # Poll for status
+    ```
 
 4. **Job expiration**: Jobs expire after 24 hours. If a job is not found (404), it may have expired.
 
@@ -939,35 +948,39 @@ done
 The API includes structured logging for all job lifecycle events. For production deployments, consider setting up CloudWatch alarms for:
 
 1. **High failure rate**: Alert when job failure rate exceeds a threshold (e.g., >10% of jobs failing)
-   - Metric: `JobStatus = "failed"` count
-   - Threshold: Alert if failure rate > 10% over 5 minutes
+
+    - Metric: `JobStatus = "failed"` count
+    - Threshold: Alert if failure rate > 10% over 5 minutes
 
 2. **Processing timeouts**: Alert when jobs exceed expected processing time
-   - Metric: Time between `createdAt` and `completedAt` for failed jobs
-   - Threshold: Alert if average processing time > 4 minutes
+
+    - Metric: Time between `createdAt` and `completedAt` for failed jobs
+    - Threshold: Alert if average processing time > 4 minutes
 
 3. **DynamoDB errors**: Alert on DynamoDB operation failures
-   - Metric: DynamoDB `ClientError` exceptions
-   - Threshold: Alert if error count > 5 in 1 minute
+
+    - Metric: DynamoDB `ClientError` exceptions
+    - Threshold: Alert if error count > 5 in 1 minute
 
 4. **Lambda errors**: Alert on processor Lambda function errors
-   - Metric: Lambda function errors from CloudWatch Logs
-   - Threshold: Alert if error count > 10 in 5 minutes
+    - Metric: Lambda function errors from CloudWatch Logs
+    - Threshold: Alert if error count > 10 in 5 minutes
 
 ### CloudWatch Metrics
 
 The following custom metrics can be extracted from CloudWatch Logs:
 
-- **Job creation rate**: Count of `Job created successfully` log entries
-- **Job completion rate**: Count of `Job marked as completed` log entries
-- **Job failure rate**: Count of `Job marked as failed` log entries
-- **Average processing time**: Time difference between `createdAt` and `completedAt`
+-   **Job creation rate**: Count of `Job created successfully` log entries
+-   **Job completion rate**: Count of `Job marked as completed` log entries
+-   **Job failure rate**: Count of `Job marked as failed` log entries
+-   **Average processing time**: Time difference between `createdAt` and `completedAt`
 
 ### Log Queries
 
 Example CloudWatch Insights queries:
 
 **Failed jobs in the last hour:**
+
 ```
 fields @timestamp, job_id, status, error
 | filter status = "failed"
@@ -975,6 +988,7 @@ fields @timestamp, job_id, status, error
 ```
 
 **Jobs taking longer than 2 minutes:**
+
 ```
 fields @timestamp, job_id, createdAt, completedAt
 | filter status = "completed"
@@ -982,6 +996,7 @@ fields @timestamp, job_id, createdAt, completedAt
 ```
 
 **DynamoDB errors:**
+
 ```
 fields @timestamp, error_code, table_name
 | filter error_code = "ResourceNotFoundException" or error_code = "ProvisionedThroughputExceededException"
