@@ -6,7 +6,7 @@ provider:
   name: aws
   runtime: python3.11
   region: eu-central-1
-  timeout: 30
+  timeout: 120
   memorySize: 512
   environment:
     ANTHROPIC_API_KEY: ${env:ANTHROPIC_API_KEY}
