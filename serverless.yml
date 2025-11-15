@@ -54,6 +54,10 @@ functions:
       - httpApi:
           path: /status/{jobId}
           method: get
+  processJob:
+    handler: src/api/handler.process_job_handler
+    timeout: 900
+    memorySize: 512
 
 plugins:
   - serverless-python-requirements

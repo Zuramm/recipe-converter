@@ -10,8 +10,8 @@ import boto3
 
 from src.models.request import ConversionRequest
 from src.models.response import ErrorResponse, JobStatusResponse, JobSubmissionResponse
-from src.services.job_service import get_job
-from src.services.job_service import create_job_or_return_existing
+from src.services.job_processor import process_job
+from src.services.job_service import create_job_or_return_existing, get_job
 from src.utils.logging import setup_logging, get_logger
 from src.utils.rate_limiter import get_rate_limiter
 from src.utils.security import sanitize_string, validate_recipe_id
@@ -398,3 +398,41 @@ def get_job_status(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             "headers": headers,
             "body": error_response.model_dump_json(),
         }
+
+
+def process_job_handler(event: Dict[str, Any], context: Any) -> None:
+    """
+    Lambda handler for processor Lambda function.
+
+    Processes a job asynchronously by calling process_job service.
+
+    Args:
+        event: Lambda event containing jobId
+        context: Lambda context
+    """
+    try:
+        # Extract job ID from event
+        if isinstance(event.get("jobId"), str):
+            job_id = event["jobId"]
+        elif isinstance(event.get("body"), str):
+            body = json.loads(event["body"])
+            job_id = body.get("jobId")
+        else:
+            body = event.get("body", {})
+            job_id = body.get("jobId")
+
+        if not job_id:
+            logger.error("Missing jobId in processor Lambda event", extra={"event": event})
+            return
+
+        logger.info("Processor Lambda invoked", extra={"job_id": job_id})
+        process_job(job_id)
+        logger.info("Processor Lambda completed", extra={"job_id": job_id})
+
+    except Exception as e:
+        logger.error(
+            "Unexpected error in processor Lambda handler",
+            extra={"event": event, "error": str(e)},
+            exc_info=True,
+        )
+        # Don't raise - let Lambda handle retries
