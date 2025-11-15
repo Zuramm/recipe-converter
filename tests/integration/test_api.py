@@ -480,3 +480,221 @@ class TestJobStatusEndpoint:
         body = json.loads(response["body"])
         assert "error" in body
         assert body["error"]["code"] == "INVALID_REQUEST"
+
+
+class TestCompleteAsyncWorkflow:
+    """Integration tests for complete async workflow: submit → poll → retrieve result."""
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler.get_job")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_complete_async_workflow_success(
+        self,
+        mock_create_job,
+        mock_find_duplicate,
+        mock_dynamodb,
+        mock_get_job,
+        mock_invoke,
+    ):
+        """Test complete async workflow: submit job → poll pending → poll processing → retrieve completed result."""
+        from datetime import datetime, timezone
+
+        # Step 1: Submit conversion request
+        mock_find_duplicate.return_value = None
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
+        )
+        job_id = "550e8400-e29b-41d4-a716-446655440000"
+
+        # Mock job creation (pending status)
+        pending_job = ConversionJob(
+            jobId=job_id,
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = pending_job
+
+        # Submit job
+        submit_event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "id": "test-recipe-1",
+                "language": "en",
+            }
+        )
+        submit_response = convert(submit_event, None)
+
+        # Verify job submission
+        assert submit_response["statusCode"] == 200
+        submit_body = json.loads(submit_response["body"])
+        assert submit_body["jobId"] == job_id
+        assert submit_body["status"] == "pending"
+        mock_invoke.assert_called_once_with(job_id)
+
+        # Step 2: Poll for status (pending)
+        mock_get_job.return_value = pending_job
+        status_event = create_lambda_event_with_path_params({"jobId": job_id})
+        status_response = get_job_status(status_event, None)
+
+        assert status_response["statusCode"] == 200
+        status_body = json.loads(status_response["body"])
+        assert status_body["jobId"] == job_id
+        assert status_body["status"] == "pending"
+        assert "X-Poll-Interval" in status_response["headers"]
+        assert status_response["headers"]["X-Poll-Interval"] == "3"
+
+        # Step 3: Poll for status (processing)
+        processing_job = ConversionJob(
+            jobId=job_id,
+            status=JobStatus.PROCESSING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_get_job.return_value = processing_job
+        status_response = get_job_status(status_event, None)
+
+        assert status_response["statusCode"] == 200
+        status_body = json.loads(status_response["body"])
+        assert status_body["status"] == "processing"
+        assert "X-Poll-Interval" in status_response["headers"]
+
+        # Step 4: Poll for status (completed with result)
+        from src.models.recipe import Recipe
+
+        completed_at = datetime.now(timezone.utc)
+        recipe = Recipe(
+            id="test-recipe-1",
+            name="Test Recipe",
+            description="A test recipe",
+            preparationDuration="PT15M",
+            cookingDuration="PT30M",
+            sourceUrl="https://example.com/recipe",
+            ingredients=[],
+            steps=[],
+        )
+        completed_job = ConversionJob(
+            jobId=job_id,
+            status=JobStatus.COMPLETED,
+            createdAt=now,
+            updatedAt=completed_at,
+            completedAt=completed_at,
+            request=request,
+            result=JobResult(recipe=recipe),
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_get_job.return_value = completed_job
+        status_response = get_job_status(status_event, None)
+
+        # Verify completed status with result
+        assert status_response["statusCode"] == 200
+        status_body = json.loads(status_response["body"])
+        assert status_body["jobId"] == job_id
+        assert status_body["status"] == "completed"
+        assert "result" in status_body
+        assert "recipe" in status_body["result"]
+        assert status_body["result"]["recipe"]["id"] == "test-recipe-1"
+        assert status_body["result"]["recipe"]["name"] == "Test Recipe"
+        assert status_body["completedAt"] is not None
+        assert "X-Poll-Interval" not in status_response["headers"]  # No poll interval for completed
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler.get_job")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_complete_async_workflow_failure(
+        self,
+        mock_create_job,
+        mock_find_duplicate,
+        mock_dynamodb,
+        mock_get_job,
+        mock_invoke,
+    ):
+        """Test complete async workflow with failure: submit job → poll → retrieve failed result."""
+        from datetime import datetime, timezone
+
+        # Step 1: Submit conversion request
+        mock_find_duplicate.return_value = None
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
+        )
+        job_id = "550e8400-e29b-41d4-a716-446655440000"
+
+        pending_job = ConversionJob(
+            jobId=job_id,
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = pending_job
+
+        submit_event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "id": "test-recipe-1",
+                "language": "en",
+            }
+        )
+        submit_response = convert(submit_event, None)
+        assert submit_response["statusCode"] == 200
+
+        # Step 2: Poll for status (failed)
+        from src.models.job import JobError
+
+        failed_at = datetime.now(timezone.utc)
+        failed_job = ConversionJob(
+            jobId=job_id,
+            status=JobStatus.FAILED,
+            createdAt=now,
+            updatedAt=failed_at,
+            completedAt=failed_at,
+            request=request,
+            result=None,
+            error=JobError(
+                code="VALIDATION_FAILED",
+                message="Recipe validation failed",
+                details={"field": "name"},
+            ),
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_get_job.return_value = failed_job
+
+        status_event = create_lambda_event_with_path_params({"jobId": job_id})
+        status_response = get_job_status(status_event, None)
+
+        # Verify failed status with error
+        assert status_response["statusCode"] == 200
+        status_body = json.loads(status_response["body"])
+        assert status_body["jobId"] == job_id
+        assert status_body["status"] == "failed"
+        assert "error" in status_body
+        assert status_body["error"]["code"] == "VALIDATION_FAILED"
+        assert status_body["error"]["message"] == "Recipe validation failed"
+        assert status_body["completedAt"] is not None
+        # Note: handler may include result=None in response, which is fine
+        if "result" in status_body:
+            assert status_body["result"] is None
+        assert "X-Poll-Interval" not in status_response["headers"]  # No poll interval for failed
