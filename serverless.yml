@@ -6,13 +6,42 @@ provider:
   name: aws
   runtime: python3.11
   region: eu-central-1
-  timeout: 120
+  stage: ${opt:stage, 'dev'}
+  timeout: 30
   memorySize: 512
   environment:
     ANTHROPIC_API_KEY: ${env:ANTHROPIC_API_KEY}
     LOG_LEVEL: ${env:LOG_LEVEL, 'INFO'}
+    JOBS_TABLE_NAME: ${self:custom.jobsTableName}
   httpApi:
     cors: true
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:Query
+          Resource:
+            - Fn::GetAtt:
+                - JobsTable
+                - Arn
+            - Fn::Join:
+                - '/'
+                - - Fn::GetAtt:
+                      - JobsTable
+                      - Arn
+                  - index/*
+        - Effect: Allow
+          Action:
+            - lambda:InvokeFunction
+          Resource:
+            - Fn::Sub:
+                - 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${ServiceName}-${Stage}-processJob'
+                - ServiceName: ${self:service}
+                  Stage: ${self:provider.stage}
 
 functions:
   convert:
@@ -21,11 +50,52 @@ functions:
       - httpApi:
           path: /convert
           method: post
+  getJobStatus:
+    handler: src/api/handler.get_job_status
+    events:
+      - httpApi:
+          path: /status/{jobId}
+          method: get
+  processJob:
+    handler: src/api/handler.process_job_handler
+    timeout: 900
+    memorySize: 512
 
 plugins:
   - serverless-python-requirements
 
+resources:
+  Resources:
+    JobsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:custom.jobsTableName}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: jobId
+            AttributeType: S
+          - AttributeName: url
+            AttributeType: S
+          - AttributeName: id-language
+            AttributeType: S
+        KeySchema:
+          - AttributeName: jobId
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: url-id-language-index
+            KeySchema:
+              - AttributeName: url
+                KeyType: HASH
+              - AttributeName: id-language
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+        TimeToLiveSpecification:
+          Enabled: true
+          AttributeName: ttl
+
 custom:
+  jobsTableName: recipe-converter-jobs-${self:provider.stage}
   pythonRequirements:
     dockerizePip: true
     dockerImage: public.ecr.aws/sam/build-python3.11:latest

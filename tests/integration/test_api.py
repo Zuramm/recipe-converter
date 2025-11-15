@@ -1,87 +1,79 @@
 """Integration tests for Recipe Converter API with mocked Claude API."""
 
 import json
-from unittest.mock import Mock, patch
+import os
+from unittest.mock import patch
 
-from src.api.handler import convert
+from src.api.handler import convert, get_job_status
+from src.models.job import ConversionJob, JobStatus, JobResult
+from src.models.recipe import Recipe
+from src.models.request import ConversionRequest
 
 
-def create_lambda_event(body: dict) -> dict:
+def create_lambda_event(body: dict, path: str = "/convert", method: str = "POST") -> dict:
     """Create a mock Lambda event for testing."""
     return {
-        "httpMethod": "POST",
-        "path": "/convert",
+        "httpMethod": method,
+        "path": path,
         "headers": {"Content-Type": "application/json"},
-        "body": json.dumps(body),
+        "body": json.dumps(body) if body else None,
+        "requestContext": {
+            "http": {
+                "sourceIp": "127.0.0.1",
+            },
+        },
+    }
+
+
+def create_lambda_event_with_path_params(path_params: dict, path: str = "/status/{jobId}") -> dict:
+    """Create a mock Lambda event with path parameters."""
+    return {
+        "httpMethod": "GET",
+        "path": path,
+        "pathParameters": path_params,
+        "headers": {"Content-Type": "application/json"},
+        "requestContext": {
+            "http": {
+                "sourceIp": "127.0.0.1",
+            },
+        },
     }
 
 
 class TestConvertEndpoint:
-    """Integration tests for POST /convert endpoint."""
+    """Integration tests for POST /convert endpoint (async job submission)."""
 
-    @patch("src.services.converter.ClaudeClient")
-    @patch("src.services.converter.extract_recipe_content")
-    def test_successful_conversion(self, mock_extract, mock_claude_class):
-        """Test successful recipe conversion end-to-end."""
-        # Mock URL extraction
-        mock_extract.return_value = (
-            "Recipe text content here with enough characters to be valid for testing purposes. "
-            "This is a simple pasta recipe that requires pasta, water, and salt."
-        )
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_successful_job_submission(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test successful job submission returns job ID."""
+        from datetime import datetime, timezone
 
-        # Mock Claude client
-        mock_client = Mock()
-        mock_client.convert_recipe.return_value = json.dumps(
-            {
-                "id": "test-recipe-1",
-                "name": "Simple Pasta",
-                "description": "A simple pasta recipe",
-                "preparationDuration": "PT10M",
-                "cookingDuration": "PT20M",
-                "sourceUrl": "https://example.com/recipe",
-                "ingredients": [
-                    {
-                        "name": "pasta",
-                        "amount": {"value": 200, "unit": "Gram"},
-                    },
-                    {
-                        "name": "salt",
-                        "amount": None,
-                    },
-                ],
-                "steps": [
-                    {
-                        "title": "Boil water",
-                        "note": "until boiling",
-                        "ingredients": [
-                            {
-                                "name": "water",
-                                "amount": None,
-                            }
-                        ],
-                        "utensils": ["pot"],
-                        "requires": [],
-                    },
-                    {
-                        "title": "Cook pasta",
-                        "note": "until al dente",
-                        "ingredients": [
-                            {
-                                "name": "pasta",
-                                "amount": {"value": 200, "unit": "Gram"},
-                            },
-                            {
-                                "name": "salt",
-                                "amount": None,
-                            },
-                        ],
-                        "utensils": ["pot"],
-                        "requires": [0],
-                    },
-                ],
-            }
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
         )
-        mock_claude_class.return_value = mock_client
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
 
         # Create request
         event = create_lambda_event(
@@ -95,16 +87,20 @@ class TestConvertEndpoint:
         # Call handler
         response = convert(event, None)
 
-        # Assertions
+        # Assertions - should return job ID
         assert response["statusCode"] == 200
         body = json.loads(response["body"])
-        assert "recipe" in body
-        assert body["recipe"]["id"] == "test-recipe-1"
-        assert body["recipe"]["name"] == "Simple Pasta"
+        assert "jobId" in body
+        assert body["jobId"] == "550e8400-e29b-41d4-a716-446655440000"
+        assert body["status"] == "pending"
+        assert "message" in body
         assert "X-Request-ID" in response["headers"]
+        assert "X-Poll-Interval" in response["headers"]
+        assert response["headers"]["X-Poll-Interval"] == "3"
+        # Verify processor Lambda was invoked
+        mock_invoke.assert_called_once_with("550e8400-e29b-41d4-a716-446655440000")
 
-    @patch("src.services.converter.extract_recipe_content")
-    def test_invalid_language_error(self, mock_extract):
+    def test_invalid_language_error(self):
         """Test error response for invalid language."""
         event = create_lambda_event(
             {
@@ -120,16 +116,37 @@ class TestConvertEndpoint:
         body = json.loads(response["body"])
         assert "error" in body
         # Pydantic validates at creation time, so handler returns INVALID_REQUEST
-        # But the error message should indicate it's a language validation issue
-        assert body["error"]["code"] in ["INVALID_REQUEST", "INVALID_LANGUAGE"]
+        assert body["error"]["code"] == "INVALID_REQUEST"
         assert "X-Request-ID" in response["headers"]
 
-    @patch("src.services.converter.extract_recipe_content")
-    def test_url_extraction_error(self, mock_extract):
-        """Test error response for URL extraction failure."""
-        from src.services.url_extractor import URLExtractionError
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_url_extraction_error(self, mock_create_job, mock_find_duplicate, mock_dynamodb):
+        """Test that job is created even if URL extraction will fail later (async)."""
+        from datetime import datetime, timezone
 
-        mock_extract.side_effect = URLExtractionError("Failed to fetch URL")
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation (URL extraction happens in processor, not here)
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
+        )
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
 
         event = create_lambda_event(
             {
@@ -141,10 +158,10 @@ class TestConvertEndpoint:
 
         response = convert(event, None)
 
-        assert response["statusCode"] == 422
+        # Job should be created successfully (errors happen in processor)
+        assert response["statusCode"] == 200
         body = json.loads(response["body"])
-        assert "error" in body
-        assert body["error"]["code"] == "URL_EXTRACTION_FAILED"
+        assert "jobId" in body
         assert "X-Request-ID" in response["headers"]
 
     def test_invalid_request_format(self):
@@ -165,73 +182,37 @@ class TestConvertEndpoint:
         assert body["error"]["code"] in ["INVALID_REQUEST", "INVALID_LANGUAGE"]
         assert "X-Request-ID" in response["headers"]
 
-    @patch("src.services.converter.ClaudeClient")
-    @patch("src.services.converter.extract_recipe_content")
-    def test_validation_retry_flow(self, mock_extract, mock_claude_class):
-        """Test that validation failures trigger retries."""
-        # Mock URL extraction
-        mock_extract.return_value = (
-            "Recipe text content here with enough characters to be valid for testing purposes."
-        )
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_validation_retry_flow(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test that job is created (validation retries happen in processor)."""
+        from datetime import datetime, timezone
 
-        # Mock Claude client - first attempt fails validation, second succeeds
-        mock_client = Mock()
-        mock_client.convert_recipe.return_value = json.dumps(
-            {
-                "id": "test-recipe-1",
-                "name": "Test Recipe",
-                "description": "A test recipe",
-                "preparationDuration": "PT10M",
-                "cookingDuration": "PT20M",
-                "sourceUrl": "https://example.com/recipe",
-                "ingredients": [],
-                "steps": [
-                    {
-                        "title": "Step 1",
-                        "note": "First step",
-                        "ingredients": [],
-                        "utensils": [],
-                        "requires": [],
-                    },
-                    {
-                        "title": "Step 2",
-                        "note": "Second step",
-                        "ingredients": [],
-                        "utensils": [],
-                        "requires": [5],  # Invalid index
-                    },
-                ],
-            }
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
         )
-        # Second attempt (with feedback) succeeds
-        mock_client.convert_recipe_with_feedback.return_value = json.dumps(
-            {
-                "id": "test-recipe-1",
-                "name": "Test Recipe",
-                "description": "A test recipe",
-                "preparationDuration": "PT10M",
-                "cookingDuration": "PT20M",
-                "sourceUrl": "https://example.com/recipe",
-                "ingredients": [],
-                "steps": [
-                    {
-                        "title": "Step 1",
-                        "note": "First step",
-                        "ingredients": [],
-                        "utensils": [],
-                        "requires": [],
-                    },
-                    {
-                        "title": "Step 2",
-                        "note": "Second step",
-                        "ingredients": [],
-                        "utensils": [],
-                        "requires": [0],  # Valid index
-                    },
-                ],
-            }
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
         )
-        mock_claude_class.return_value = mock_client
+        mock_create_job.return_value = mock_job
 
         event = create_lambda_event(
             {
@@ -243,26 +224,42 @@ class TestConvertEndpoint:
 
         response = convert(event, None)
 
-        # Should eventually succeed after retry, or fail after max retries
-        assert response["statusCode"] in [200, 422]
+        # Job should be created (validation happens in processor)
+        assert response["statusCode"] == 200
         body = json.loads(response["body"])
-        if response["statusCode"] == 200:
-            assert "recipe" in body
-        else:
-            assert "error" in body
-            assert body["error"]["code"] in ["VALIDATION_FAILED", "MAX_RETRIES_EXCEEDED"]
+        assert "jobId" in body
 
-    @patch("src.services.converter.ClaudeClient")
-    @patch("src.services.converter.extract_recipe_content")
-    def test_claude_api_error(self, mock_extract, mock_claude_class):
-        """Test error response for Claude API failure."""
-        from src.services.claude_client import ClaudeAPIError
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_claude_api_error(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test that job is created (Claude API errors happen in processor)."""
+        from datetime import datetime, timezone
 
-        mock_extract.return_value = "Recipe text content here with enough characters to be valid."
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
 
-        mock_client = Mock()
-        mock_client.convert_recipe.side_effect = ClaudeAPIError("API key invalid")
-        mock_claude_class.return_value = mock_client
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
+        )
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
 
         event = create_lambda_event(
             {
@@ -274,10 +271,10 @@ class TestConvertEndpoint:
 
         response = convert(event, None)
 
-        assert response["statusCode"] == 500
+        # Job should be created (API errors happen in processor)
+        assert response["statusCode"] == 200
         body = json.loads(response["body"])
-        assert "error" in body
-        assert body["error"]["code"] == "LLM_API_ERROR"
+        assert "jobId" in body
         assert "X-Request-ID" in response["headers"]
 
     def test_missing_request_body(self):
@@ -296,34 +293,37 @@ class TestConvertEndpoint:
         assert "error" in body
         assert body["error"]["code"] == "INVALID_REQUEST"
 
-    @patch("src.services.converter.ClaudeClient")
-    @patch("src.services.converter.extract_recipe_content")
-    def test_request_id_in_response(self, mock_extract, mock_claude_class):
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_request_id_in_response(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
         """Test that request ID is included in response headers."""
-        mock_extract.return_value = "Recipe text content here with enough characters to be valid."
+        from datetime import datetime, timezone
 
-        mock_client = Mock()
-        mock_client.convert_recipe.return_value = json.dumps(
-            {
-                "id": "test-recipe-1",
-                "name": "Test Recipe",
-                "description": "A test recipe",
-                "preparationDuration": "PT10M",
-                "cookingDuration": "PT20M",
-                "sourceUrl": "https://example.com/recipe",
-                "ingredients": [],
-                "steps": [
-                    {
-                        "title": "Cook",
-                        "note": "until done",
-                        "ingredients": [],
-                        "utensils": [],
-                        "requires": [],
-                    }
-                ],
-            }
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
         )
-        mock_claude_class.return_value = mock_client
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
 
         event = create_lambda_event(
             {
@@ -340,3 +340,361 @@ class TestConvertEndpoint:
         assert len(request_id) > 0
         # Should be a valid UUID format
         assert len(request_id.split("-")) == 5
+
+
+class TestJobStatusEndpoint:
+    """Integration tests for GET /status/{jobId} endpoint."""
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler.get_job")
+    def test_get_job_status_pending(self, mock_get_job):
+        """Test getting status for pending job."""
+        from datetime import datetime, timezone
+
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
+        )
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_get_job.return_value = mock_job
+
+        event = create_lambda_event_with_path_params(
+            {"jobId": "550e8400-e29b-41d4-a716-446655440000"}
+        )
+
+        response = get_job_status(event, None)
+
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+        assert body["jobId"] == "550e8400-e29b-41d4-a716-446655440000"
+        assert body["status"] == "pending"
+        assert "X-Poll-Interval" in response["headers"]
+        assert response["headers"]["X-Poll-Interval"] == "3"
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler.get_job")
+    def test_get_job_status_completed_with_recipe(self, mock_get_job):
+        """Test getting status for completed job returns recipe in result field (T036)."""
+        from datetime import datetime, timezone
+
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
+        )
+        recipe = Recipe(
+            id="test-recipe-1",
+            name="Simple Pasta",
+            description="A simple pasta recipe",
+            preparationDuration="PT10M",
+            cookingDuration="PT20M",
+            sourceUrl="https://example.com/recipe",
+            ingredients=[
+                {"name": "pasta", "amount": {"value": 200, "unit": "Gram"}},
+                {"name": "salt", "amount": None},
+            ],
+            steps=[
+                {
+                    "title": "Boil water",
+                    "note": "until boiling",
+                    "ingredients": [{"name": "water", "amount": None}],
+                    "utensils": ["pot"],
+                    "requires": [],
+                },
+                {
+                    "title": "Cook pasta",
+                    "note": "until al dente",
+                    "ingredients": [
+                        {"name": "pasta", "amount": {"value": 200, "unit": "Gram"}},
+                        {"name": "salt", "amount": None},
+                    ],
+                    "utensils": ["pot"],
+                    "requires": [0],
+                },
+            ],
+        )
+        result = JobResult(recipe=recipe)
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.COMPLETED,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=now,
+            request=request,
+            result=result,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_get_job.return_value = mock_job
+
+        event = create_lambda_event_with_path_params(
+            {"jobId": "550e8400-e29b-41d4-a716-446655440000"}
+        )
+
+        response = get_job_status(event, None)
+
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+        assert body["jobId"] == "550e8400-e29b-41d4-a716-446655440000"
+        assert body["status"] == "completed"
+        assert "result" in body
+        assert "recipe" in body["result"]
+        assert body["result"]["recipe"]["id"] == "test-recipe-1"
+        assert body["result"]["recipe"]["name"] == "Simple Pasta"
+        assert "X-Poll-Interval" not in response["headers"]  # No poll interval for completed
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler.get_job")
+    def test_get_job_status_not_found(self, mock_get_job):
+        """Test getting status for non-existent job returns 404."""
+        mock_get_job.return_value = None
+
+        event = create_lambda_event_with_path_params(
+            {"jobId": "550e8400-e29b-41d4-a716-446655440001"}
+        )
+
+        response = get_job_status(event, None)
+
+        assert response["statusCode"] == 404
+        body = json.loads(response["body"])
+        assert "error" in body
+        assert body["error"]["code"] == "JOB_NOT_FOUND"
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    def test_get_job_status_invalid_uuid(self):
+        """Test getting status with invalid UUID format returns 400."""
+        event = create_lambda_event_with_path_params({"jobId": "not-a-uuid"})
+
+        response = get_job_status(event, None)
+
+        assert response["statusCode"] == 400
+        body = json.loads(response["body"])
+        assert "error" in body
+        assert body["error"]["code"] == "INVALID_REQUEST"
+
+
+class TestCompleteAsyncWorkflow:
+    """Integration tests for complete async workflow: submit → poll → retrieve result."""
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler.get_job")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_complete_async_workflow_success(
+        self,
+        mock_create_job,
+        mock_find_duplicate,
+        mock_dynamodb,
+        mock_get_job,
+        mock_invoke,
+    ):
+        """Test complete async workflow: submit job → poll pending → poll processing → retrieve completed result."""
+        from datetime import datetime, timezone
+
+        # Step 1: Submit conversion request
+        mock_find_duplicate.return_value = None
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
+        )
+        job_id = "550e8400-e29b-41d4-a716-446655440000"
+
+        # Mock job creation (pending status)
+        pending_job = ConversionJob(
+            jobId=job_id,
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = pending_job
+
+        # Submit job
+        submit_event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "id": "test-recipe-1",
+                "language": "en",
+            }
+        )
+        submit_response = convert(submit_event, None)
+
+        # Verify job submission
+        assert submit_response["statusCode"] == 200
+        submit_body = json.loads(submit_response["body"])
+        assert submit_body["jobId"] == job_id
+        assert submit_body["status"] == "pending"
+        mock_invoke.assert_called_once_with(job_id)
+
+        # Step 2: Poll for status (pending)
+        mock_get_job.return_value = pending_job
+        status_event = create_lambda_event_with_path_params({"jobId": job_id})
+        status_response = get_job_status(status_event, None)
+
+        assert status_response["statusCode"] == 200
+        status_body = json.loads(status_response["body"])
+        assert status_body["jobId"] == job_id
+        assert status_body["status"] == "pending"
+        assert "X-Poll-Interval" in status_response["headers"]
+        assert status_response["headers"]["X-Poll-Interval"] == "3"
+
+        # Step 3: Poll for status (processing)
+        processing_job = ConversionJob(
+            jobId=job_id,
+            status=JobStatus.PROCESSING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_get_job.return_value = processing_job
+        status_response = get_job_status(status_event, None)
+
+        assert status_response["statusCode"] == 200
+        status_body = json.loads(status_response["body"])
+        assert status_body["status"] == "processing"
+        assert "X-Poll-Interval" in status_response["headers"]
+
+        # Step 4: Poll for status (completed with result)
+        from src.models.recipe import Recipe
+
+        completed_at = datetime.now(timezone.utc)
+        recipe = Recipe(
+            id="test-recipe-1",
+            name="Test Recipe",
+            description="A test recipe",
+            preparationDuration="PT15M",
+            cookingDuration="PT30M",
+            sourceUrl="https://example.com/recipe",
+            ingredients=[],
+            steps=[],
+        )
+        completed_job = ConversionJob(
+            jobId=job_id,
+            status=JobStatus.COMPLETED,
+            createdAt=now,
+            updatedAt=completed_at,
+            completedAt=completed_at,
+            request=request,
+            result=JobResult(recipe=recipe),
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_get_job.return_value = completed_job
+        status_response = get_job_status(status_event, None)
+
+        # Verify completed status with result
+        assert status_response["statusCode"] == 200
+        status_body = json.loads(status_response["body"])
+        assert status_body["jobId"] == job_id
+        assert status_body["status"] == "completed"
+        assert "result" in status_body
+        assert "recipe" in status_body["result"]
+        assert status_body["result"]["recipe"]["id"] == "test-recipe-1"
+        assert status_body["result"]["recipe"]["name"] == "Test Recipe"
+        assert status_body["completedAt"] is not None
+        assert "X-Poll-Interval" not in status_response["headers"]  # No poll interval for completed
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler.get_job")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_complete_async_workflow_failure(
+        self,
+        mock_create_job,
+        mock_find_duplicate,
+        mock_dynamodb,
+        mock_get_job,
+        mock_invoke,
+    ):
+        """Test complete async workflow with failure: submit job → poll → retrieve failed result."""
+        from datetime import datetime, timezone
+
+        # Step 1: Submit conversion request
+        mock_find_duplicate.return_value = None
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            url="https://example.com/recipe", id="test-recipe-1", language="en"
+        )
+        job_id = "550e8400-e29b-41d4-a716-446655440000"
+
+        pending_job = ConversionJob(
+            jobId=job_id,
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = pending_job
+
+        submit_event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "id": "test-recipe-1",
+                "language": "en",
+            }
+        )
+        submit_response = convert(submit_event, None)
+        assert submit_response["statusCode"] == 200
+
+        # Step 2: Poll for status (failed)
+        from src.models.job import JobError
+
+        failed_at = datetime.now(timezone.utc)
+        failed_job = ConversionJob(
+            jobId=job_id,
+            status=JobStatus.FAILED,
+            createdAt=now,
+            updatedAt=failed_at,
+            completedAt=failed_at,
+            request=request,
+            result=None,
+            error=JobError(
+                code="VALIDATION_FAILED",
+                message="Recipe validation failed",
+                details={"field": "name"},
+            ),
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_get_job.return_value = failed_job
+
+        status_event = create_lambda_event_with_path_params({"jobId": job_id})
+        status_response = get_job_status(status_event, None)
+
+        # Verify failed status with error
+        assert status_response["statusCode"] == 200
+        status_body = json.loads(status_response["body"])
+        assert status_body["jobId"] == job_id
+        assert status_body["status"] == "failed"
+        assert "error" in status_body
+        assert status_body["error"]["code"] == "VALIDATION_FAILED"
+        assert status_body["error"]["message"] == "Recipe validation failed"
+        assert status_body["completedAt"] is not None
+        # Note: handler may include result=None in response, which is fine
+        if "result" in status_body:
+            assert status_body["result"] is None
+        assert "X-Poll-Interval" not in status_response["headers"]  # No poll interval for failed

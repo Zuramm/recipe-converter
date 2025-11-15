@@ -1,8 +1,10 @@
 """Response models for Recipe Converter API."""
 
+from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, Field
 
+from src.models.job import JobError, JobResult
 from src.models.recipe import Recipe
 
 
@@ -37,3 +39,23 @@ class ErrorInfo(BaseModel):
 
 # Update forward reference
 ErrorResponse.model_rebuild()
+
+
+class JobSubmissionResponse(BaseModel):
+    """Response for job submission endpoint."""
+
+    jobId: str = Field(..., description="Unique job identifier")
+    status: str = Field(..., description="Current job status")
+    message: str = Field(..., description="Human-readable message")
+
+
+class JobStatusResponse(BaseModel):
+    """Response for job status endpoint."""
+
+    jobId: str = Field(..., description="Unique job identifier")
+    status: str = Field(..., description="Current job status")
+    createdAt: datetime = Field(..., description="Job creation timestamp")
+    updatedAt: datetime = Field(..., description="Last update timestamp")
+    completedAt: Optional[datetime] = Field(None, description="Job completion timestamp")
+    result: Optional[JobResult] = Field(None, description="Conversion result (when completed)")
+    error: Optional[JobError] = Field(None, description="Error information (when failed)")

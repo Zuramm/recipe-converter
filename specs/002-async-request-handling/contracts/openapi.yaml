@@ -1,0 +1,527 @@
+openapi: 3.0.3
+info:
+  title: Recipe Converter API - Async Endpoints
+  description: |
+    Asynchronous endpoints for the Recipe Converter API that support long-running conversions
+    (up to 60 seconds) without hitting AWS Lambda's 30-second timeout limit. The system accepts
+    conversion requests, immediately returns a job ID, processes conversions asynchronously in
+    the background, and provides status polling endpoints for clients to check job progress
+    and retrieve results.
+  version: 2.0.0
+  contact:
+    name: Recipe Converter API
+
+servers:
+  - url: https://api.example.com
+    description: Production server (replace with actual deployment URL)
+  - url: http://localhost:3000
+    description: Local development server
+
+paths:
+  /convert:
+    post:
+      summary: Submit async recipe conversion request
+      description: |
+        Accepts a recipe URL, unique identifier, and target language, then immediately returns
+        a job ID without waiting for conversion to complete. The conversion is processed
+        asynchronously in the background. Use the job ID to poll the status endpoint for
+        completion and retrieve results.
+        
+        If a matching job (same URL, ID, and language) already exists and is still valid
+        (in progress or completed within the last 24 hours), the existing job ID is returned
+        instead of creating a duplicate job.
+      operationId: submitConversionJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversionRequest'
+            examples:
+              basic:
+                summary: Basic conversion request
+                value:
+                  url: https://example.com/recipes/chocolate-cake
+                  id: recipe-123
+                  language: en
+      responses:
+        '200':
+          description: Job submitted successfully - returns job ID
+          headers:
+            X-Poll-Interval:
+              description: Recommended polling interval in seconds
+              schema:
+                type: integer
+                example: 3
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobSubmissionResponse'
+              examples:
+                newJob:
+                  summary: New job created
+                  value:
+                    jobId: 550e8400-e29b-41d4-a716-446655440000
+                    status: pending
+                    message: Job submitted successfully. Poll /status/{jobId} to check progress.
+                existingJob:
+                  summary: Existing job returned
+                  value:
+                    jobId: 550e8400-e29b-41d4-a716-446655440000
+                    status: processing
+                    message: Matching job already exists. Use this job ID to check status.
+        '400':
+          description: Bad request - invalid input parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidLanguage:
+                  summary: Invalid language parameter
+                  value:
+                    error:
+                      code: INVALID_LANGUAGE
+                      message: Language 'xyz' is not supported. Supported languages: en, de, fr, es, it
+                      details:
+                        provided: xyz
+                        supported: [en, de, fr, es, it]
+                invalidUrl:
+                  summary: Invalid URL format
+                  value:
+                    error:
+                      code: INVALID_REQUEST
+                      message: Invalid request format
+                      details:
+                        field: url
+                        issue: Must be a valid URL
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                rateLimitExceeded:
+                  summary: Too many requests
+                  value:
+                    error:
+                      code: RATE_LIMIT_EXCEEDED
+                      message: Rate limit exceeded. Maximum 10 requests per minute per IP.
+                      details:
+                        limit: 10
+                        window: 60
+                        retryAfter: 30
+        '500':
+          description: Internal server error - job creation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internalError:
+                  summary: Internal error
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: An unexpected error occurred while creating the job
+                      details: null
+
+  /status/{jobId}:
+    get:
+      summary: Get conversion job status
+      description: |
+        Returns the current status of a conversion job. If the job has completed successfully,
+        the converted recipe is included in the response. If the job failed, error information
+        is included. Jobs are automatically deleted 24 hours after completion.
+      operationId: getJobStatus
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Unique job identifier (UUID)
+          schema:
+            type: string
+            format: uuid
+            example: 550e8400-e29b-41d4-a716-446655440000
+      responses:
+        '200':
+          description: Job status retrieved successfully
+          headers:
+            X-Poll-Interval:
+              description: Recommended polling interval in seconds (only for pending/processing status)
+              schema:
+                type: integer
+                example: 3
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobStatusResponse'
+              examples:
+                pending:
+                  summary: Job is pending
+                  value:
+                    jobId: 550e8400-e29b-41d4-a716-446655440000
+                    status: pending
+                    createdAt: 2025-01-27T10:00:00Z
+                    updatedAt: 2025-01-27T10:00:00Z
+                processing:
+                  summary: Job is processing
+                  value:
+                    jobId: 550e8400-e29b-41d4-a716-446655440000
+                    status: processing
+                    createdAt: 2025-01-27T10:00:00Z
+                    updatedAt: 2025-01-27T10:00:05Z
+                completed:
+                  summary: Job completed successfully
+                  value:
+                    jobId: 550e8400-e29b-41d4-a716-446655440000
+                    status: completed
+                    createdAt: 2025-01-27T10:00:00Z
+                    updatedAt: 2025-01-27T10:01:30Z
+                    completedAt: 2025-01-27T10:01:30Z
+                    result:
+                      recipe:
+                        id: recipe-123
+                        name: Chocolate Cake
+                        description: A delicious chocolate cake recipe
+                        preparationDuration: PT15M
+                        cookingDuration: PT45M
+                        sourceUrl: https://example.com/recipes/chocolate-cake
+                        ingredients:
+                          - name: flour
+                            amount:
+                              value: 200
+                              unit: Gram
+                        steps:
+                          - title: Mix
+                            note: until smooth
+                            ingredients:
+                              - name: flour
+                                amount:
+                                  value: 200
+                                  unit: Gram
+                            utensils: [bowl, whisk]
+                            requires: []
+                failed:
+                  summary: Job failed
+                  value:
+                    jobId: 550e8400-e29b-41d4-a716-446655440000
+                    status: failed
+                    createdAt: 2025-01-27T10:00:00Z
+                    updatedAt: 2025-01-27T10:01:30Z
+                    completedAt: 2025-01-27T10:01:30Z
+                    error:
+                      code: VALIDATION_FAILED
+                      message: Recipe validation failed after 3 retry attempts
+                      details:
+                        attempts: 4
+                        validation_errors:
+                          - type: CYCLE_DETECTED
+                            message: Dependency graph contains a cycle
+        '400':
+          description: Invalid job ID format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidJobId:
+                  summary: Invalid UUID format
+                  value:
+                    error:
+                      code: INVALID_REQUEST
+                      message: Invalid job ID format. Must be a valid UUID.
+                      details:
+                        provided: invalid-id
+        '404':
+          description: Job not found or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                jobNotFound:
+                  summary: Job not found
+                  value:
+                    error:
+                      code: JOB_NOT_FOUND
+                      message: Job not found. The job may have expired (jobs are deleted 24 hours after completion) or the job ID is incorrect.
+                      details: null
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internalError:
+                  summary: Internal error
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: An unexpected error occurred while retrieving job status
+                      details: null
+
+components:
+  schemas:
+    ConversionRequest:
+      type: object
+      required:
+        - url
+        - id
+        - language
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Recipe URL to extract and convert
+          example: https://example.com/recipes/chocolate-cake
+        id:
+          type: string
+          description: Unique identifier for the recipe
+          minLength: 1
+          maxLength: 200
+          pattern: '^[a-zA-Z0-9_-]+$'
+          example: recipe-123
+        language:
+          type: string
+          description: Target language code (ISO 639-1)
+          pattern: '^[a-z]{2}$'
+          example: en
+          enum: [en, de, fr, es, it, pt, nl, pl, ru, ja, ko, zh]
+      additionalProperties: false
+
+    JobSubmissionResponse:
+      type: object
+      required:
+        - jobId
+        - status
+        - message
+      properties:
+        jobId:
+          type: string
+          format: uuid
+          description: Unique job identifier for status polling
+          example: 550e8400-e29b-41d4-a716-446655440000
+        status:
+          type: string
+          enum: [pending, processing, completed, failed]
+          description: Current job status
+          example: pending
+        message:
+          type: string
+          description: Human-readable message about the job submission
+          example: Job submitted successfully. Poll /status/{jobId} to check progress.
+      additionalProperties: false
+
+    JobStatusResponse:
+      type: object
+      required:
+        - jobId
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        jobId:
+          type: string
+          format: uuid
+          description: Unique job identifier
+          example: 550e8400-e29b-41d4-a716-446655440000
+        status:
+          type: string
+          enum: [pending, processing, completed, failed]
+          description: Current job status
+          example: completed
+        createdAt:
+          type: string
+          format: date-time
+          description: When the job was created (ISO 8601)
+          example: 2025-01-27T10:00:00Z
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last time the job was updated (ISO 8601)
+          example: 2025-01-27T10:01:30Z
+        completedAt:
+          type: string
+          format: date-time
+          description: When the job completed (ISO 8601, only present if status is completed or failed)
+          example: 2025-01-27T10:01:30Z
+        result:
+          type: object
+          description: Conversion result (only present if status is completed)
+          properties:
+            recipe:
+              $ref: '#/components/schemas/Recipe'
+          additionalProperties: false
+        error:
+          type: object
+          description: Error information (only present if status is failed)
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_FAILED
+                - TIMEOUT
+                - LLM_API_ERROR
+                - URL_EXTRACTION_FAILED
+                - INVALID_REQUEST
+                - INTERNAL_ERROR
+              description: Error code identifying the failure type
+            message:
+              type: string
+              description: Human-readable error message
+            details:
+              type: object
+              description: Additional error context
+              additionalProperties: true
+          required:
+            - code
+            - message
+          additionalProperties: false
+      additionalProperties: false
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Error code
+              enum:
+                - INVALID_LANGUAGE
+                - INVALID_REQUEST
+                - URL_EXTRACTION_FAILED
+                - LLM_API_ERROR
+                - VALIDATION_FAILED
+                - MAX_RETRIES_EXCEEDED
+                - RATE_LIMIT_EXCEEDED
+                - JOB_NOT_FOUND
+                - INTERNAL_ERROR
+            message:
+              type: string
+              description: Human-readable error message
+            details:
+              type: object
+              description: Additional error context
+              additionalProperties: true
+          additionalProperties: false
+      additionalProperties: false
+
+    Recipe:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - preparationDuration
+        - cookingDuration
+        - sourceUrl
+        - steps
+        - ingredients
+      properties:
+        id:
+          type: string
+          description: Unique identifier for the recipe
+        name:
+          type: string
+          description: The name of the recipe
+        description:
+          type: string
+          description: A brief description of the recipe
+        preparationDuration:
+          type: string
+          format: duration
+          description: Active working time in ISO 8601 duration format (e.g., 'PT10M')
+        cookingDuration:
+          type: string
+          format: duration
+          description: Total cooking time including preparation in ISO 8601 duration format
+        sourceName:
+          type: string
+          description: Name of the source (if available)
+        sourceUrl:
+          type: string
+          format: uri
+          description: The provided source URL for the recipe
+        ingredients:
+          type: array
+          description: Consolidated list of all unique ingredients used in the recipe
+          items:
+            $ref: '#/components/schemas/Ingredient'
+        steps:
+          type: array
+          description: Array of step objects outlining the process
+          items:
+            $ref: '#/components/schemas/Step'
+      additionalProperties: false
+
+    Ingredient:
+      type: object
+      required:
+        - name
+        - amount
+      properties:
+        name:
+          type: string
+          description: Name of the ingredient
+        amount:
+          oneOf:
+            - type: 'null'
+              description: Represents 'to taste' or unspecified amount
+            - type: object
+              required:
+                - value
+                - unit
+              properties:
+                value:
+                  type: number
+                  description: The numerical quantity of the ingredient
+                unit:
+                  type: string
+                  enum: [Piece, Gram, Liter]
+                  description: The unit of measure (Piece, Gram, or Liter only)
+              additionalProperties: false
+      additionalProperties: false
+
+    Step:
+      type: object
+      required:
+        - title
+        - note
+        - ingredients
+        - utensils
+        - requires
+      properties:
+        title:
+          type: string
+          description: Operation name (Cut, Wash, Add, Mix, Cook, etc.) in the target language
+        note:
+          type: string
+          description: Additional details like duration, technique, or important tips in the target language
+        ingredients:
+          type: array
+          description: Array of ingredient objects used in this specific step
+          items:
+            $ref: '#/components/schemas/Ingredient'
+        utensils:
+          type: array
+          description: Array of tools/equipment needed for this step
+          items:
+            type: string
+        requires:
+          type: array
+          description: Array of 0-based step indices that must be completed before this step
+          items:
+            type: integer
+            minimum: 0
+      additionalProperties: false
+
