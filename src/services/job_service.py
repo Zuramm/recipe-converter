@@ -181,12 +181,35 @@ def create_job(request: ConversionRequest) -> ConversionJob:
         )
         return job
     except ClientError as e:
-        logger.error(
-            "Failed to create job in DynamoDB",
-            extra={"job_id": job.jobId, "error": str(e)},
-            exc_info=True,
-        )
-        raise
+        error_code = e.response.get("Error", {}).get("Code", "Unknown")
+        if error_code == "ResourceNotFoundException":
+            logger.error(
+                "DynamoDB table not found",
+                extra={"job_id": job.jobId, "table_name": table_name},
+                exc_info=True,
+            )
+            raise ValueError(f"DynamoDB table not found: {table_name}") from e
+        elif error_code == "ConditionalCheckFailedException":
+            logger.warning(
+                "Conditional check failed during job creation",
+                extra={"job_id": job.jobId},
+                exc_info=True,
+            )
+            raise ValueError("Job creation failed due to conditional check") from e
+        elif error_code == "ProvisionedThroughputExceededException":
+            logger.error(
+                "DynamoDB throughput exceeded",
+                extra={"job_id": job.jobId, "table_name": table_name},
+                exc_info=True,
+            )
+            raise RuntimeError("DynamoDB throughput exceeded, please retry") from e
+        else:
+            logger.error(
+                "Failed to create job in DynamoDB",
+                extra={"job_id": job.jobId, "error_code": error_code, "error": str(e)},
+                exc_info=True,
+            )
+            raise
 
 
 def get_job(job_id: str) -> Optional[ConversionJob]:
@@ -208,12 +231,28 @@ def get_job(job_id: str) -> Optional[ConversionJob]:
             return None
         return _dynamodb_item_to_job(response["Item"])
     except ClientError as e:
-        logger.error(
-            "Failed to retrieve job from DynamoDB",
-            extra={"job_id": job_id, "error": str(e)},
-            exc_info=True,
-        )
-        raise
+        error_code = e.response.get("Error", {}).get("Code", "Unknown")
+        if error_code == "ResourceNotFoundException":
+            logger.error(
+                "DynamoDB table not found",
+                extra={"job_id": job_id, "table_name": table_name},
+                exc_info=True,
+            )
+            raise ValueError(f"DynamoDB table not found: {table_name}") from e
+        elif error_code == "ProvisionedThroughputExceededException":
+            logger.error(
+                "DynamoDB throughput exceeded",
+                extra={"job_id": job_id, "table_name": table_name},
+                exc_info=True,
+            )
+            raise RuntimeError("DynamoDB throughput exceeded, please retry") from e
+        else:
+            logger.error(
+                "Failed to retrieve job from DynamoDB",
+                extra={"job_id": job_id, "error_code": error_code, "error": str(e)},
+                exc_info=True,
+            )
+            raise
 
 
 def update_job_status(
@@ -307,12 +346,40 @@ def update_job_status(
         )
         return _dynamodb_item_to_job(response["Attributes"])
     except ClientError as e:
-        logger.error(
-            "Failed to update job in DynamoDB",
-            extra={"job_id": job_id, "status": status.value, "error": str(e)},
-            exc_info=True,
-        )
-        raise
+        error_code = e.response.get("Error", {}).get("Code", "Unknown")
+        if error_code == "ResourceNotFoundException":
+            logger.error(
+                "Job not found in DynamoDB",
+                extra={"job_id": job_id, "table_name": table_name},
+                exc_info=True,
+            )
+            raise ValueError(f"Job not found: {job_id}") from e
+        elif error_code == "ConditionalCheckFailedException":
+            logger.warning(
+                "Conditional check failed during job update",
+                extra={"job_id": job_id, "status": status.value},
+                exc_info=True,
+            )
+            raise ValueError("Job update failed due to conditional check") from e
+        elif error_code == "ProvisionedThroughputExceededException":
+            logger.error(
+                "DynamoDB throughput exceeded",
+                extra={"job_id": job_id, "table_name": table_name},
+                exc_info=True,
+            )
+            raise RuntimeError("DynamoDB throughput exceeded, please retry") from e
+        else:
+            logger.error(
+                "Failed to update job in DynamoDB",
+                extra={
+                    "job_id": job_id,
+                    "status": status.value,
+                    "error_code": error_code,
+                    "error": str(e),
+                },
+                exc_info=True,
+            )
+            raise
 
 
 def find_duplicate_job(url: str, recipe_id: str, language: str) -> Optional[ConversionJob]:
@@ -364,17 +431,44 @@ def find_duplicate_job(url: str, recipe_id: str, language: str) -> Optional[Conv
 
         return None
     except ClientError as e:
-        logger.error(
-            "Failed to query duplicate jobs from DynamoDB",
-            extra={
-                "url": url,
-                "recipe_id": recipe_id,
-                "language": language,
-                "error": str(e),
-            },
-            exc_info=True,
-        )
-        raise
+        error_code = e.response.get("Error", {}).get("Code", "Unknown")
+        if error_code == "ResourceNotFoundException":
+            logger.error(
+                "DynamoDB table or index not found",
+                extra={
+                    "url": url,
+                    "recipe_id": recipe_id,
+                    "language": language,
+                    "table_name": table_name,
+                },
+                exc_info=True,
+            )
+            raise ValueError(f"DynamoDB table or index not found: {table_name}") from e
+        elif error_code == "ProvisionedThroughputExceededException":
+            logger.error(
+                "DynamoDB throughput exceeded",
+                extra={
+                    "url": url,
+                    "recipe_id": recipe_id,
+                    "language": language,
+                    "table_name": table_name,
+                },
+                exc_info=True,
+            )
+            raise RuntimeError("DynamoDB throughput exceeded, please retry") from e
+        else:
+            logger.error(
+                "Failed to query duplicate jobs from DynamoDB",
+                extra={
+                    "url": url,
+                    "recipe_id": recipe_id,
+                    "language": language,
+                    "error_code": error_code,
+                    "error": str(e),
+                },
+                exc_info=True,
+            )
+            raise
 
 
 def create_job_or_return_existing(request: ConversionRequest) -> ConversionJob:
