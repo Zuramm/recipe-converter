@@ -932,6 +932,65 @@ done
 
 5. **Duplicate detection**: Submitting the same URL, ID, and language within 24 hours returns the existing job ID instead of creating a new job.
 
+## Monitoring and Alerting
+
+### Job Processing Failures
+
+The API includes structured logging for all job lifecycle events. For production deployments, consider setting up CloudWatch alarms for:
+
+1. **High failure rate**: Alert when job failure rate exceeds a threshold (e.g., >10% of jobs failing)
+   - Metric: `JobStatus = "failed"` count
+   - Threshold: Alert if failure rate > 10% over 5 minutes
+
+2. **Processing timeouts**: Alert when jobs exceed expected processing time
+   - Metric: Time between `createdAt` and `completedAt` for failed jobs
+   - Threshold: Alert if average processing time > 4 minutes
+
+3. **DynamoDB errors**: Alert on DynamoDB operation failures
+   - Metric: DynamoDB `ClientError` exceptions
+   - Threshold: Alert if error count > 5 in 1 minute
+
+4. **Lambda errors**: Alert on processor Lambda function errors
+   - Metric: Lambda function errors from CloudWatch Logs
+   - Threshold: Alert if error count > 10 in 5 minutes
+
+### CloudWatch Metrics
+
+The following custom metrics can be extracted from CloudWatch Logs:
+
+- **Job creation rate**: Count of `Job created successfully` log entries
+- **Job completion rate**: Count of `Job marked as completed` log entries
+- **Job failure rate**: Count of `Job marked as failed` log entries
+- **Average processing time**: Time difference between `createdAt` and `completedAt`
+
+### Log Queries
+
+Example CloudWatch Insights queries:
+
+**Failed jobs in the last hour:**
+```
+fields @timestamp, job_id, status, error
+| filter status = "failed"
+| stats count() by error.code
+```
+
+**Jobs taking longer than 2 minutes:**
+```
+fields @timestamp, job_id, createdAt, completedAt
+| filter status = "completed"
+| filter (completedAt - createdAt) > 120000
+```
+
+**DynamoDB errors:**
+```
+fields @timestamp, error_code, table_name
+| filter error_code = "ResourceNotFoundException" or error_code = "ProvisionedThroughputExceededException"
+```
+
+### Job Cleanup
+
+Jobs are automatically deleted after 24 hours via DynamoDB TTL (Time To Live). The TTL is set to 24 hours from job creation time. No manual cleanup is required.
+
 ## Error Codes
 
 -   `INVALID_LANGUAGE`: Language not supported
