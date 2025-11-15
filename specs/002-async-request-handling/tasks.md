@@ -131,13 +131,13 @@ All user stories are P1 priority and can be implemented in sequence:
 ### Tasks
 
 -   [x] T037 [US4] Create src/services/job_processor.py with process_job function that loads job, updates status to processing, calls convert_recipe, and updates job with result or error
--   [ ] T038 [US4] Create new Lambda handler function process_job_handler in src/api/handler.py for processor Lambda
+-   [x] T038 [US4] Create new Lambda handler function process_job_handler in src/api/handler.py for processor Lambda
 -   [x] T039 [US4] Implement timeout detection in src/services/job_processor.py process_job function (check if job created >5 minutes ago, mark as failed if so)
 -   [x] T040 [US4] Add error handling in src/services/job_processor.py to catch conversion errors and update job status to failed with error details
 -   [x] T041 [US4] Update job status transitions (pending → processing → completed/failed) in src/services/job_processor.py with proper timestamp updates
 -   [x] T042 [US4] Add logging for job processing lifecycle events in src/services/job_processor.py (start, progress, completion, failure)
--   [ ] T043 [US4] Update serverless.yml to add processor Lambda function with 15-minute timeout (sufficient for 60s conversions)
--   [ ] T044 [US4] Configure processor Lambda IAM permissions in serverless.yml for DynamoDB GetItem, UpdateItem operations
+-   [x] T043 [US4] Update serverless.yml to add processor Lambda function with 15-minute timeout (sufficient for 60s conversions)
+-   [x] T044 [US4] Configure processor Lambda IAM permissions in serverless.yml for DynamoDB GetItem, UpdateItem operations
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
