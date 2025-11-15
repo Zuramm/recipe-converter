@@ -58,7 +58,7 @@ jobs:
     name: Deploy to AWS
     needs: test
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/001-recipe-converter-api'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/001-recipe-converter-api' || github.ref == 'refs/heads/002-async-request-handling'
     
     steps:
       - name: Checkout code
