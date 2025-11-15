@@ -402,8 +402,11 @@ def find_duplicate_job(url: str, recipe_id: str, language: str) -> Optional[Conv
         response = dynamodb.query(
             TableName=table_name,
             IndexName="url-id-language-index",
-            KeyConditionExpression="url = :url AND #id_lang = :id_lang",
-            ExpressionAttributeNames={"#id_lang": "id-language"},
+            KeyConditionExpression="#url = :url AND #id_lang = :id_lang",
+            ExpressionAttributeNames={
+                "#url": "url",
+                "#id_lang": "id-language",
+            },
             ExpressionAttributeValues={
                 ":url": {"S": url},
                 ":id_lang": {"S": id_language_key},
