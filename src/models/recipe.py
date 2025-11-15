@@ -40,7 +40,6 @@ class Step(BaseModel):
 class Recipe(BaseModel):
     """Represents a complete cooking recipe with structured information."""
 
-    id: str = Field(..., description="Unique identifier for the recipe")
     name: str = Field(..., description="The name of the recipe")
     description: str = Field(..., description="A brief description of the recipe")
     preparationDuration: str = Field(

@@ -70,7 +70,7 @@ class TestConvertRecipe:
         )
         mock_claude_class.return_value = mock_client
 
-        request = ConversionRequest(url="https://example.com/recipe", id="test-1", language="en")
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
 
         with (
             patch("src.services.converter.validate_json_schema") as mock_schema,
@@ -83,14 +83,13 @@ class TestConvertRecipe:
 
             result = convert_recipe(request)
             assert isinstance(result, ConversionResponse)
-            assert result.recipe.id == "test-1"
 
     @patch("src.services.converter.extract_recipe_content")
     def test_url_extraction_error(self, mock_extract):
         """Test URL extraction error handling."""
         mock_extract.side_effect = URLExtractionError("Failed to fetch URL")
 
-        request = ConversionRequest(url="https://example.com/recipe", id="test-1", language="en")
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
 
         result = convert_recipe(request)
         assert isinstance(result, ErrorResponse)
@@ -107,9 +106,7 @@ class TestConvertRecipe:
         # Actually, Pydantic pattern validation will catch "xyz" at creation
         # So we should test the validate_language function directly or catch ValidationError
         try:
-            request = ConversionRequest(
-                url="https://example.com/recipe", id="test-1", language="xyz"
-            )
+            request = ConversionRequest(url="https://example.com/recipe", language="xyz")
             # If we get here, Pydantic didn't catch it (shouldn't happen)
             result = convert_recipe(request)
             assert isinstance(result, ErrorResponse)
@@ -134,7 +131,6 @@ class TestConvertRecipe:
         # First attempt fails validation, second succeeds
         mock_client.convert_recipe.return_value = json.dumps(
             {
-                "id": "test-1",
                 "name": "Test Recipe",
                 "description": "A test recipe",
                 "preparationDuration": "PT10M",
@@ -161,7 +157,6 @@ class TestConvertRecipe:
         )
         mock_client.convert_recipe_with_feedback.return_value = json.dumps(
             {
-                "id": "test-1",
                 "name": "Test Recipe",
                 "description": "A test recipe",
                 "preparationDuration": "PT10M",
@@ -181,7 +176,7 @@ class TestConvertRecipe:
         )
         mock_claude_class.return_value = mock_client
 
-        request = ConversionRequest(url="https://example.com/recipe", id="test-1", language="en")
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
 
         with (
             patch("src.services.converter.validate_json_schema") as mock_schema,

@@ -3,7 +3,6 @@
     "title": "Recipe Schema",
     "type": "object",
     "required": [
-        "id",
         "name",
         "description",
         "preparationDuration",
@@ -13,10 +12,6 @@
         "ingredients"
     ],
     "properties": {
-        "id": {
-            "description": "Unique identifier for the recipe.",
-            "type": "string"
-        },
         "name": {
             "description": "The name of the recipe.",
             "type": "string"

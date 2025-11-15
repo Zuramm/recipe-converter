@@ -59,9 +59,7 @@ class TestConvertEndpoint:
 
         # Mock job creation
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-recipe-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         mock_job = ConversionJob(
             jobId="550e8400-e29b-41d4-a716-446655440000",
             status=JobStatus.PENDING,
@@ -79,7 +77,6 @@ class TestConvertEndpoint:
         event = create_lambda_event(
             {
                 "url": "https://example.com/recipe",
-                "id": "test-recipe-1",
                 "language": "en",
             }
         )
@@ -105,7 +102,6 @@ class TestConvertEndpoint:
         event = create_lambda_event(
             {
                 "url": "https://example.com/recipe",
-                "id": "test-recipe-1",
                 "language": "xyz",  # Invalid language (fails Pydantic pattern validation)
             }
         )
@@ -132,9 +128,7 @@ class TestConvertEndpoint:
 
         # Mock job creation (URL extraction happens in processor, not here)
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-recipe-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         mock_job = ConversionJob(
             jobId="550e8400-e29b-41d4-a716-446655440000",
             status=JobStatus.PENDING,
@@ -151,7 +145,6 @@ class TestConvertEndpoint:
         event = create_lambda_event(
             {
                 "url": "https://example.com/recipe",
-                "id": "test-recipe-1",
                 "language": "en",
             }
         )
@@ -169,7 +162,6 @@ class TestConvertEndpoint:
         event = create_lambda_event(
             {
                 "url": "not-a-url",  # Invalid URL
-                "id": "",  # Empty ID
                 "language": "en",
             }
         )
@@ -198,9 +190,7 @@ class TestConvertEndpoint:
 
         # Mock job creation
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-recipe-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         mock_job = ConversionJob(
             jobId="550e8400-e29b-41d4-a716-446655440000",
             status=JobStatus.PENDING,
@@ -217,7 +207,6 @@ class TestConvertEndpoint:
         event = create_lambda_event(
             {
                 "url": "https://example.com/recipe",
-                "id": "test-recipe-1",
                 "language": "en",
             }
         )
@@ -245,9 +234,7 @@ class TestConvertEndpoint:
 
         # Mock job creation
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-recipe-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         mock_job = ConversionJob(
             jobId="550e8400-e29b-41d4-a716-446655440000",
             status=JobStatus.PENDING,
@@ -264,7 +251,6 @@ class TestConvertEndpoint:
         event = create_lambda_event(
             {
                 "url": "https://example.com/recipe",
-                "id": "test-recipe-1",
                 "language": "en",
             }
         )
@@ -309,9 +295,7 @@ class TestConvertEndpoint:
 
         # Mock job creation
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-recipe-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         mock_job = ConversionJob(
             jobId="550e8400-e29b-41d4-a716-446655440000",
             status=JobStatus.PENDING,
@@ -328,7 +312,6 @@ class TestConvertEndpoint:
         event = create_lambda_event(
             {
                 "url": "https://example.com/recipe",
-                "id": "test-recipe-1",
                 "language": "en",
             }
         )
@@ -352,9 +335,7 @@ class TestJobStatusEndpoint:
         from datetime import datetime, timezone
 
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-recipe-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         mock_job = ConversionJob(
             jobId="550e8400-e29b-41d4-a716-446655440000",
             status=JobStatus.PENDING,
@@ -388,11 +369,8 @@ class TestJobStatusEndpoint:
         from datetime import datetime, timezone
 
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-recipe-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         recipe = Recipe(
-            id="test-recipe-1",
             name="Simple Pasta",
             description="A simple pasta recipe",
             preparationDuration="PT10M",
@@ -448,7 +426,6 @@ class TestJobStatusEndpoint:
         assert body["status"] == "completed"
         assert "result" in body
         assert "recipe" in body["result"]
-        assert body["result"]["recipe"]["id"] == "test-recipe-1"
         assert body["result"]["recipe"]["name"] == "Simple Pasta"
         assert "X-Poll-Interval" not in response["headers"]  # No poll interval for completed
 
@@ -505,9 +482,7 @@ class TestCompleteAsyncWorkflow:
         # Step 1: Submit conversion request
         mock_find_duplicate.return_value = None
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-recipe-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         job_id = "550e8400-e29b-41d4-a716-446655440000"
 
         # Mock job creation (pending status)
@@ -528,7 +503,6 @@ class TestCompleteAsyncWorkflow:
         submit_event = create_lambda_event(
             {
                 "url": "https://example.com/recipe",
-                "id": "test-recipe-1",
                 "language": "en",
             }
         )
@@ -578,7 +552,6 @@ class TestCompleteAsyncWorkflow:
 
         completed_at = datetime.now(timezone.utc)
         recipe = Recipe(
-            id="test-recipe-1",
             name="Test Recipe",
             description="A test recipe",
             preparationDuration="PT15M",
@@ -608,7 +581,6 @@ class TestCompleteAsyncWorkflow:
         assert status_body["status"] == "completed"
         assert "result" in status_body
         assert "recipe" in status_body["result"]
-        assert status_body["result"]["recipe"]["id"] == "test-recipe-1"
         assert status_body["result"]["recipe"]["name"] == "Test Recipe"
         assert status_body["completedAt"] is not None
         assert "X-Poll-Interval" not in status_response["headers"]  # No poll interval for completed
@@ -633,9 +605,7 @@ class TestCompleteAsyncWorkflow:
         # Step 1: Submit conversion request
         mock_find_duplicate.return_value = None
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="test-recipe-1", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         job_id = "550e8400-e29b-41d4-a716-446655440000"
 
         pending_job = ConversionJob(
@@ -654,7 +624,6 @@ class TestCompleteAsyncWorkflow:
         submit_event = create_lambda_event(
             {
                 "url": "https://example.com/recipe",
-                "id": "test-recipe-1",
                 "language": "en",
             }
         )

@@ -38,7 +38,6 @@ def _job_to_dynamodb_item(job: ConversionJob) -> dict:
         "request": {
             "M": {
                 "url": {"S": str(job.request.url)},
-                "id": {"S": job.request.id},
                 "language": {"S": job.request.language},
             }
         },
@@ -66,7 +65,7 @@ def _job_to_dynamodb_item(job: ConversionJob) -> dict:
 
     # Add GSI attributes for duplicate detection
     item["url"] = {"S": str(job.request.url)}
-    item["id-language"] = {"S": f"{job.request.id}#{job.request.language}"}
+    item["url-language"] = {"S": f"{str(job.request.url)}#{job.request.language}"}
 
     return item
 
@@ -103,7 +102,6 @@ def _dynamodb_item_to_job(item: dict) -> ConversionJob:
     request_map = get_map("request")
     request = ConversionRequest(
         url=request_map["url"]["S"],
-        id=request_map["id"]["S"],
         language=request_map["language"]["S"],
     )
 
@@ -383,13 +381,12 @@ def update_job_status(
             raise
 
 
-def find_duplicate_job(url: str, recipe_id: str, language: str) -> Optional[ConversionJob]:
+def find_duplicate_job(url: str, language: str) -> Optional[ConversionJob]:
     """
-    Find existing job by URL, ID, and language using GSI.
+    Find existing job by URL and language using GSI.
 
     Args:
         url: Recipe URL
-        recipe_id: Recipe identifier
         language: Language code
 
     Returns:
@@ -397,20 +394,20 @@ def find_duplicate_job(url: str, recipe_id: str, language: str) -> Optional[Conv
     """
     dynamodb = get_dynamodb_client()
     table_name = get_jobs_table_name()
-    id_language_key = f"{recipe_id}#{language}"
+    url_language_key = f"{url}#{language}"
 
     try:
         response = dynamodb.query(
             TableName=table_name,
-            IndexName="url-id-language-index",
-            KeyConditionExpression="#url = :url AND #id_lang = :id_lang",
+            IndexName="url-language-index",
+            KeyConditionExpression="#url = :url AND #url_lang = :url_lang",
             ExpressionAttributeNames={
                 "#url": "url",
-                "#id_lang": "id-language",
+                "#url_lang": "url-language",
             },
             ExpressionAttributeValues={
                 ":url": {"S": url},
-                ":id_lang": {"S": id_language_key},
+                ":url_lang": {"S": url_language_key},
             },
         )
 
@@ -441,7 +438,6 @@ def find_duplicate_job(url: str, recipe_id: str, language: str) -> Optional[Conv
                 "DynamoDB table or index not found",
                 extra={
                     "url": url,
-                    "recipe_id": recipe_id,
                     "language": language,
                     "table_name": table_name,
                 },
@@ -453,7 +449,6 @@ def find_duplicate_job(url: str, recipe_id: str, language: str) -> Optional[Conv
                 "DynamoDB throughput exceeded",
                 extra={
                     "url": url,
-                    "recipe_id": recipe_id,
                     "language": language,
                     "table_name": table_name,
                 },
@@ -465,7 +460,6 @@ def find_duplicate_job(url: str, recipe_id: str, language: str) -> Optional[Conv
                 "Failed to query duplicate jobs from DynamoDB",
                 extra={
                     "url": url,
-                    "recipe_id": recipe_id,
                     "language": language,
                     "error_code": error_code,
                     "error": str(e),
@@ -479,7 +473,7 @@ def create_job_or_return_existing(request: ConversionRequest) -> ConversionJob:
     """
     Create a new job or return existing job if duplicate found.
 
-    Checks for existing jobs with same URL, ID, and language before creating.
+    Checks for existing jobs with same URL and language before creating.
 
     Args:
         request: Conversion request
@@ -488,9 +482,7 @@ def create_job_or_return_existing(request: ConversionRequest) -> ConversionJob:
         ConversionJob instance (newly created or existing)
     """
     # Check for duplicate job
-    existing_job = find_duplicate_job(
-        url=str(request.url), recipe_id=request.id, language=request.language
-    )
+    existing_job = find_duplicate_job(url=str(request.url), language=request.language)
 
     if existing_job:
         logger.info(
@@ -498,7 +490,6 @@ def create_job_or_return_existing(request: ConversionRequest) -> ConversionJob:
             extra={
                 "job_id": existing_job.jobId,
                 "url": str(request.url),
-                "recipe_id": request.id,
                 "language": request.language,
             },
         )
