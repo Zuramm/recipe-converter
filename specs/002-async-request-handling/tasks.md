@@ -145,8 +145,8 @@ All user stories are P1 priority and can be implemented in sequence:
 
 ### Tasks
 
--   [X] T045 Add comprehensive error handling for DynamoDB operations in src/services/job_service.py (handle ConditionalCheckFailedException, ResourceNotFoundException, etc.)
--   [ ] T046 Add structured logging for all job lifecycle events with jobId, status, timestamps in src/services/job_service.py and src/services/job_processor.py
+-   [x] T045 Add comprehensive error handling for DynamoDB operations in src/services/job_service.py (handle ConditionalCheckFailedException, ResourceNotFoundException, etc.)
+-   [X] T046 Add structured logging for all job lifecycle events with jobId, status, timestamps in src/services/job_service.py and src/services/job_processor.py
 -   [ ] T047 Update README.md with async API usage examples and polling guidance
 -   [ ] T048 Add integration tests in tests/integration/test_api.py for complete async workflow (submit → poll → retrieve result)
 -   [ ] T049 Add unit tests in tests/unit/test_job_service.py for job CRUD operations and duplicate detection

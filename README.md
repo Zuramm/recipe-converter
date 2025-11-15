@@ -701,7 +701,7 @@ mypy .
 
 ### POST /convert
 
-Convert a recipe URL to structured JSON.
+Submit a recipe conversion request. Returns a job ID immediately and processes the conversion asynchronously.
 
 **Request:**
 
@@ -713,24 +713,16 @@ Convert a recipe URL to structured JSON.
 }
 ```
 
-**Success Response (200):**
+**Success Response (202 Accepted):**
 
 ```json
 {
-  "recipe": {
-    "id": "recipe-123",
-    "name": "Recipe Name",
-    "description": "Recipe description",
-    "preparationDuration": "PT15M",
-    "cookingDuration": "PT30M",
-    "sourceUrl": "https://example.com/recipe",
-    "ingredients": [...],
-    "steps": [...]
-  }
+  "jobId": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "pending"
 }
 ```
 
-**Error Response (400/422/500):**
+**Error Response (400/429/500):**
 
 ```json
 {
@@ -741,6 +733,204 @@ Convert a recipe URL to structured JSON.
   }
 }
 ```
+
+**Rate Limiting:**
+- Maximum 10 requests per IP address per minute
+- Returns `429 Too Many Requests` if limit exceeded
+
+### GET /status/{jobId}
+
+Check the status of a conversion job and retrieve the result when completed.
+
+**Path Parameters:**
+- `jobId` (required): UUID of the job
+
+**Success Response (200 OK):**
+
+**Pending/Processing Status:**
+```json
+{
+  "jobId": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "processing",
+  "createdAt": "2024-01-15T10:30:00Z",
+  "updatedAt": "2024-01-15T10:30:05Z",
+  "completedAt": null
+}
+```
+
+**Completed Status:**
+```json
+{
+  "jobId": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "completed",
+  "createdAt": "2024-01-15T10:30:00Z",
+  "updatedAt": "2024-01-15T10:32:15Z",
+  "completedAt": "2024-01-15T10:32:15Z",
+  "result": {
+    "recipe": {
+      "id": "recipe-123",
+      "name": "Recipe Name",
+      "description": "Recipe description",
+      "preparationDuration": "PT15M",
+      "cookingDuration": "PT30M",
+      "sourceUrl": "https://example.com/recipe",
+      "ingredients": [...],
+      "steps": [...]
+    }
+  }
+}
+```
+
+**Failed Status:**
+```json
+{
+  "jobId": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "failed",
+  "createdAt": "2024-01-15T10:30:00Z",
+  "updatedAt": "2024-01-15T10:30:10Z",
+  "completedAt": "2024-01-15T10:30:10Z",
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Error message",
+    "details": {...}
+  }
+}
+```
+
+**Error Response (404 Not Found):**
+```json
+{
+  "error": {
+    "code": "JOB_NOT_FOUND",
+    "message": "Job not found or expired",
+    "details": null
+  }
+}
+```
+
+**Response Headers:**
+- `X-Poll-Interval`: Recommended polling interval in seconds (default: 3) for pending/processing jobs
+
+## Async API Usage Examples
+
+### Python Example with Polling
+
+```python
+import requests
+import time
+import uuid
+
+# Submit conversion request
+response = requests.post(
+    "https://your-api-endpoint/convert",
+    json={
+        "url": "https://example.com/recipe",
+        "id": "recipe-123",
+        "language": "en"
+    }
+)
+
+if response.status_code == 202:
+    job_data = response.json()
+    job_id = job_data["jobId"]
+    print(f"Job submitted: {job_id}")
+    
+    # Poll for status
+    poll_interval = int(response.headers.get("X-Poll-Interval", 3))
+    
+    while True:
+        status_response = requests.get(
+            f"https://your-api-endpoint/status/{job_id}"
+        )
+        
+        if status_response.status_code == 200:
+            job_status = status_response.json()
+            status = job_status["status"]
+            
+            if status == "completed":
+                recipe = job_status["result"]["recipe"]
+                print("Conversion completed!")
+                print(f"Recipe: {recipe['name']}")
+                break
+            elif status == "failed":
+                error = job_status["error"]
+                print(f"Conversion failed: {error['message']}")
+                break
+            else:
+                print(f"Status: {status}, waiting {poll_interval}s...")
+                time.sleep(poll_interval)
+        elif status_response.status_code == 404:
+            print("Job not found or expired")
+            break
+        else:
+            print(f"Error checking status: {status_response.status_code}")
+            break
+else:
+    print(f"Request failed: {response.status_code}")
+    print(response.json())
+```
+
+### cURL Example
+
+```bash
+# Submit conversion request
+JOB_ID=$(curl -X POST https://your-api-endpoint/convert \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/recipe",
+    "id": "recipe-123",
+    "language": "en"
+  }' | jq -r '.jobId')
+
+echo "Job ID: $JOB_ID"
+
+# Poll for status
+while true; do
+  STATUS=$(curl -s https://your-api-endpoint/status/$JOB_ID | jq -r '.status')
+  
+  if [ "$STATUS" = "completed" ]; then
+    echo "Conversion completed!"
+    curl -s https://your-api-endpoint/status/$JOB_ID | jq '.result.recipe'
+    break
+  elif [ "$STATUS" = "failed" ]; then
+    echo "Conversion failed!"
+    curl -s https://your-api-endpoint/status/$JOB_ID | jq '.error'
+    break
+  else
+    echo "Status: $STATUS, polling again in 3s..."
+    sleep 3
+  fi
+done
+```
+
+### Polling Best Practices
+
+1. **Use the `X-Poll-Interval` header**: The API returns a recommended polling interval in the response headers. Use this value to avoid unnecessary requests.
+
+2. **Exponential backoff**: For production applications, consider implementing exponential backoff:
+   ```python
+   poll_interval = 3
+   max_interval = 30
+   
+   while True:
+       # Check status
+       if status == "pending" or status == "processing":
+           time.sleep(poll_interval)
+           poll_interval = min(poll_interval * 1.5, max_interval)
+   ```
+
+3. **Timeout handling**: Set a maximum polling duration (e.g., 5 minutes) to avoid infinite loops:
+   ```python
+   start_time = time.time()
+   max_wait_time = 300  # 5 minutes
+   
+   while time.time() - start_time < max_wait_time:
+       # Poll for status
+   ```
+
+4. **Job expiration**: Jobs expire after 24 hours. If a job is not found (404), it may have expired.
+
+5. **Duplicate detection**: Submitting the same URL, ID, and language within 24 hours returns the existing job ID instead of creating a new job.
 
 ## Error Codes
 
