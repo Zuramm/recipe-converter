@@ -1,0 +1,307 @@
+openapi: 3.0.3
+info:
+  title: Recipe Converter API - Recipe Images Extension
+  description: |
+    Extension to the Recipe Converter API that adds recipe-relevant image URLs to conversion results.
+    The system automatically identifies and includes image URLs from the source webpage, filtered by
+    Claude AI to include only recipe-relevant images (finished dish, ingredients, cooking steps).
+    Image extraction failures do not prevent successful recipe conversion.
+  version: 1.1.0
+  contact:
+    name: Recipe Converter API
+
+servers:
+  - url: https://api.example.com
+    description: Production server (replace with actual deployment URL)
+  - url: http://localhost:3000
+    description: Local development server
+
+paths:
+  /convert:
+    post:
+      summary: Convert recipe from URL to structured JSON (with images)
+      description: |
+        Accepts a recipe URL, unique identifier, and target language, then returns a validated recipe
+        in structured JSON format including recipe-relevant image URLs. The service extracts content
+        and images from the URL, sends content to Claude API for conversion, and includes relevant
+        image URLs in the result. Image extraction failures do not prevent successful conversion.
+      operationId: convertRecipe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversionRequest'
+            examples:
+              basic:
+                summary: Basic conversion request
+                value:
+                  url: https://example.com/recipes/chocolate-cake
+                  id: recipe-123
+                  language: en
+      responses:
+        '200':
+          description: Successful conversion - returns validated recipe with images
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversionResponse'
+              examples:
+                successWithImages:
+                  summary: Successful recipe conversion with images
+                  value:
+                    recipe:
+                      id: recipe-123
+                      name: Chocolate Cake
+                      description: A delicious chocolate cake recipe
+                      preparationDuration: PT15M
+                      cookingDuration: PT45M
+                      sourceName: Example Recipes
+                      sourceUrl: https://example.com/recipes/chocolate-cake
+                      images:
+                        - https://example.com/images/chocolate-cake-finished.jpg
+                        - https://example.com/images/chocolate-cake-ingredients.jpg
+                        - https://cdn.example.com/recipes/cake-step1.jpg
+                      ingredients:
+                        - name: flour
+                          amount:
+                            value: 200
+                            unit: Gram
+                        - name: sugar
+                          amount:
+                            value: 150
+                            unit: Gram
+                      steps:
+                        - title: Mix
+                          note: until smooth
+                          ingredients:
+                            - name: flour
+                              amount:
+                                value: 200
+                                unit: Gram
+                          utensils: [bowl, whisk]
+                          requires: []
+                successWithoutImages:
+                  summary: Successful recipe conversion without images
+                  value:
+                    recipe:
+                      id: recipe-456
+                      name: Simple Salad
+                      description: Basic green salad
+                      preparationDuration: PT5M
+                      cookingDuration: PT0M
+                      sourceName: Example Recipes
+                      sourceUrl: https://example.com/recipes/simple-salad
+                      images: []
+                      ingredients:
+                        - name: lettuce
+                          amount:
+                            value: 200
+                            unit: Gram
+                      steps:
+                        - title: Wash
+                          note: thoroughly
+                          ingredients:
+                            - name: lettuce
+                              amount:
+                                value: 200
+                                unit: Gram
+                          utensils: [colander]
+                          requires: []
+        '400':
+          description: Bad request - invalid input parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    ConversionRequest:
+      type: object
+      required:
+        - url
+        - id
+        - language
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Recipe URL to extract and convert
+          example: https://example.com/recipes/chocolate-cake
+        id:
+          type: string
+          description: Unique identifier for the recipe
+          example: recipe-123
+        language:
+          type: string
+          description: Target language code (ISO 639-1, e.g., "en", "de", "fr")
+          example: en
+
+    ConversionResponse:
+      type: object
+      required:
+        - recipe
+      properties:
+        recipe:
+          $ref: '#/components/schemas/Recipe'
+
+    Recipe:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - preparationDuration
+        - cookingDuration
+        - sourceUrl
+        - ingredients
+        - steps
+      properties:
+        id:
+          type: string
+          description: Unique identifier for the recipe
+          example: recipe-123
+        name:
+          type: string
+          description: The name of the recipe
+          example: Chocolate Cake
+        description:
+          type: string
+          description: A brief description of the recipe
+          example: A delicious chocolate cake recipe
+        preparationDuration:
+          type: string
+          format: duration
+          description: Active working time in ISO 8601 duration format
+          example: PT15M
+        cookingDuration:
+          type: string
+          format: duration
+          description: Total cooking time including preparation in ISO 8601 duration format
+          example: PT45M
+        sourceName:
+          type: string
+          description: Name of the source (if available)
+          example: Example Recipes
+        sourceUrl:
+          type: string
+          format: uri
+          description: The provided source URL for the recipe
+          example: https://example.com/recipes/chocolate-cake
+        images:
+          type: array
+          description: Array of image URLs relevant to the recipe. Each URL must be a valid HTTP/HTTPS URL pointing to an image resource. URLs are absolute (relative URLs converted to absolute using sourceUrl as base). Duplicate URLs are removed. This property is optional - if not present or empty, recipe is still valid.
+          items:
+            type: string
+            format: uri
+          example:
+            - https://example.com/images/chocolate-cake-finished.jpg
+            - https://example.com/images/chocolate-cake-ingredients.jpg
+            - https://cdn.example.com/recipes/cake-step1.jpg
+        ingredients:
+          type: array
+          description: Consolidated list of all unique ingredients used in the recipe
+          items:
+            $ref: '#/components/schemas/Ingredient'
+        steps:
+          type: array
+          description: Array of step objects outlining the cooking process
+          items:
+            $ref: '#/components/schemas/Step'
+
+    Ingredient:
+      type: object
+      required:
+        - name
+        - amount
+      properties:
+        name:
+          type: string
+          description: Name of the ingredient
+          example: flour
+        amount:
+          oneOf:
+            - type: null
+              description: Represents "to taste" or unspecified amount
+            - type: object
+              required:
+                - value
+                - unit
+              properties:
+                value:
+                  type: number
+                  description: The numerical quantity of the ingredient
+                  example: 200
+                unit:
+                  type: string
+                  enum: [Piece, Gram, Liter]
+                  description: The unit of measure (Piece, Gram, or Liter only)
+                  example: Gram
+
+    Step:
+      type: object
+      required:
+        - title
+        - note
+        - ingredients
+        - utensils
+        - requires
+      properties:
+        title:
+          type: string
+          description: Operation name (Cut, Wash, Add, Mix, Cook, etc.) in the target language
+          example: Mix
+        note:
+          type: string
+          description: Additional details like duration, technique, or important tips in the target language
+          example: until smooth
+        ingredients:
+          type: array
+          description: Array of ingredient objects used in this specific step
+          items:
+            $ref: '#/components/schemas/Ingredient'
+        utensils:
+          type: array
+          description: Array of tools/equipment needed for this step
+          items:
+            type: string
+          example: [bowl, whisk]
+        requires:
+          type: array
+          description: Array of 0-based step indices that must be completed before this step
+          items:
+            type: integer
+            minimum: 0
+          example: []
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Error code
+              example: URL_EXTRACTION_FAILED
+            message:
+              type: string
+              description: Human-readable error message
+              example: Failed to extract content from URL
+            details:
+              type: object
+              description: Additional error context
+              additionalProperties: true
+
