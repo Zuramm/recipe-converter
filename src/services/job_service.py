@@ -280,7 +280,8 @@ def update_job_status(
     if status == JobStatus.COMPLETED and result:
         recipe = result.recipe
         # Convert Pydantic model to dict for validation
-        recipe_dict = recipe.model_dump()
+        # Use mode='json' to serialize HttpUrl and other complex types to JSON-compatible types
+        recipe_dict = recipe.model_dump(mode="json")
         # Validate JSON schema
         schema_errors = validate_json_schema(recipe_dict)
         if schema_errors:
