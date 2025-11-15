@@ -120,7 +120,7 @@ All user stories are P1 priority and can be implemented in sequence:
 
 -   [x] T034 [US3] Verify JobStatusResponse.result.recipe is populated when status="completed" in src/api/handler.py get_job_status function
 -   [x] T035 [US3] Add validation that result.recipe matches Recipe schema when status="completed" in src/services/job_service.py
--   [ ] T036 [US3] Add test case in tests/integration/test_api.py to verify completed job returns recipe in result field
+-   [x] T036 [US3] Add test case in tests/integration/test_api.py to verify completed job returns recipe in result field
 
 ## Phase 6: User Story 4 - Handle Long-Running Conversions
 
