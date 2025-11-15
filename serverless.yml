@@ -39,7 +39,7 @@ provider:
             - lambda:InvokeFunction
           Resource:
             - Fn::GetAtt:
-                - ProcessJobFunction
+                - ProcessJobLambdaFunction
                 - Arn
 
 functions:
