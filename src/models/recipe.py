@@ -59,3 +59,7 @@ class Recipe(BaseModel):
     steps: List[Step] = Field(
         ..., description="Array of step objects outlining the cooking process"
     )
+    images: Optional[List[HttpUrl]] = Field(
+        default_factory=list,
+        description="Array of image URLs relevant to the recipe",
+    )

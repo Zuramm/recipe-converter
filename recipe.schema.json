@@ -52,6 +52,14 @@
             "items": {
                 "$ref": "#/definitions/Step"
             }
+        },
+        "images": {
+            "type": "array",
+            "description": "Array of image URLs relevant to the recipe",
+            "items": {
+                "type": "string",
+                "format": "url"
+            }
         }
     },
     "definitions": {

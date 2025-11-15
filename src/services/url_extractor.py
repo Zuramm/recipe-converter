@@ -3,6 +3,9 @@
 import requests
 from bs4 import BeautifulSoup
 from readability import Document
+from typing import List, Union, Tuple
+from urllib.parse import urljoin
+from pydantic import HttpUrl, ValidationError as PydanticValidationError
 
 from src.utils.logging import get_logger
 from src.utils.security import validate_url_security
@@ -16,7 +19,9 @@ class URLExtractionError(Exception):
     pass
 
 
-def extract_recipe_content(url: str, timeout: int = 10, max_length: int = 100000) -> str:
+def extract_recipe_content(
+    url: str, timeout: int = 10, max_length: int = 100000, extract_images: bool = False
+) -> Union[str, Tuple[str, List[str]]]:
     """
     Extract recipe text content from URL using readability-lxml.
 
@@ -101,6 +106,23 @@ def extract_recipe_content(url: str, timeout: int = 10, max_length: int = 100000
             "Successfully extracted content from URL",
             extra={"url": url, "length": len(text_content)},
         )
+
+        # Extract images if requested
+        if extract_images:
+            try:
+                image_urls = extract_image_urls(html_content, url)
+                logger.info(
+                    "Extracted images during content extraction",
+                    extra={"url": url, "image_count": len(image_urls)},
+                )
+                return text_content, image_urls
+            except Exception as e:
+                logger.warning(
+                    "Image extraction failed during content extraction, continuing without images",
+                    extra={"url": url, "error": str(e)},
+                )
+                return text_content, []
+
         return text_content
 
     except requests.exceptions.Timeout:
@@ -118,3 +140,77 @@ def extract_recipe_content(url: str, timeout: int = 10, max_length: int = 100000
     except Exception as e:
         logger.error("URL extraction unexpected error", extra={"url": url, "error": str(e)})
         raise URLExtractionError(f"Unexpected error during URL extraction: {str(e)}")
+
+
+def extract_image_urls(html_content: str, source_url: str) -> List[str]:
+    """
+    Extract image URLs from HTML content.
+
+    Extracts all <img> tags from HTML, collects URLs from src and srcset attributes,
+    normalizes relative URLs to absolute, validates URL format, and deduplicates.
+
+    Args:
+        html_content: HTML content from webpage
+        source_url: Source URL for relative URL conversion
+
+    Returns:
+        List of normalized, validated, unique image URLs
+    """
+    try:
+        soup = BeautifulSoup(html_content, "html.parser")
+        image_urls = []
+
+        # Extract from img tags
+        for img in soup.find_all("img"):
+            # Get src attribute
+            if img.get("src"):
+                url = img["src"]
+                # Normalize relative URLs
+                absolute_url = urljoin(source_url, url)
+                image_urls.append(absolute_url)
+
+            # Parse srcset attribute
+            if img.get("srcset"):
+                srcset = img["srcset"]
+                for entry in srcset.split(","):
+                    entry = entry.strip()
+                    if entry:
+                        # Get URL before descriptor (e.g., "url1 1x" -> "url1")
+                        url = entry.split()[0]
+                        absolute_url = urljoin(source_url, url)
+                        image_urls.append(absolute_url)
+
+        # Validate and deduplicate
+        validated_urls = []
+        seen = set()
+        for url in image_urls:
+            try:
+                # Validate URL format using Pydantic HttpUrl
+                HttpUrl(url)
+                if url not in seen:
+                    validated_urls.append(url)
+                    seen.add(url)
+            except (PydanticValidationError, ValueError) as e:
+                # Skip invalid URLs with logging
+                logger.debug(
+                    "Skipping invalid image URL",
+                    extra={"url": url, "error": str(e), "source_url": source_url},
+                )
+                continue
+
+        logger.info(
+            "Extracted image URLs from HTML",
+            extra={
+                "source_url": source_url,
+                "total_found": len(image_urls),
+                "valid_count": len(validated_urls),
+            },
+        )
+        return validated_urls
+
+    except Exception as e:
+        logger.warning(
+            "Image extraction failed, continuing without images",
+            extra={"source_url": source_url, "error": str(e)},
+        )
+        return []

@@ -6,7 +6,7 @@
 
 This feature extends the Recipe Converter API to automatically identify and include recipe-relevant image URLs in conversion results. The implementation extends existing files with minimal changes, maintaining backward compatibility.
 
-**Total Tasks**: 15  
+**Total Tasks**: 22  
 **User Story 1 (P1)**: 10 tasks  
 **User Story 2 (P2)**: 3 tasks  
 **Polish**: 2 tasks
@@ -48,9 +48,9 @@ Phase 2 (Foundational) → Phase 3 (US1) → Phase 4 (US2) → Phase 5 (Polish)
 
 **Goal**: Prepare development environment and verify prerequisites
 
--   [ ] T001 Verify existing codebase structure matches plan.md expectations
--   [ ] T002 Verify all required dependencies are installed (BeautifulSoup4, requests, Anthropic SDK, Pydantic)
--   [ ] T003 Create feature branch `003-recipe-images` if not already created
+-   [x] T001 Verify existing codebase structure matches plan.md expectations
+-   [x] T002 Verify all required dependencies are installed (BeautifulSoup4, requests, Anthropic SDK, Pydantic)
+-   [x] T003 Create feature branch `003-recipe-images` if not already created
 
 ---
 
@@ -60,10 +60,10 @@ Phase 2 (Foundational) → Phase 3 (US1) → Phase 4 (US2) → Phase 5 (Polish)
 
 **Independent Test**: Image extraction function can extract URLs from HTML, normalize relative URLs, validate format, and deduplicate.
 
--   [ ] T004 [P] Implement `extract_image_urls()` function in `src/services/url_extractor.py` that extracts all `<img>` tags from HTML, collects URLs from `src` and `srcset` attributes, and parses `srcset` format
--   [ ] T005 [P] Implement URL normalization logic in `src/services/url_extractor.py` using `urllib.parse.urljoin()` to convert relative URLs to absolute URLs using source URL as base
--   [ ] T006 [P] Implement URL validation logic in `src/services/url_extractor.py` using Pydantic `HttpUrl` type to validate URL format, filtering out invalid URLs with logging
--   [ ] T007 [P] Implement URL deduplication logic in `src/services/url_extractor.py` to remove duplicate URLs while preserving order (first occurrence kept)
+-   [x] T004 [P] Implement `extract_image_urls()` function in `src/services/url_extractor.py` that extracts all `<img>` tags from HTML, collects URLs from `src` and `srcset` attributes, and parses `srcset` format
+-   [x] T005 [P] Implement URL normalization logic in `src/services/url_extractor.py` using `urllib.parse.urljoin()` to convert relative URLs to absolute URLs using source URL as base
+-   [x] T006 [P] Implement URL validation logic in `src/services/url_extractor.py` using Pydantic `HttpUrl` type to validate URL format, filtering out invalid URLs with logging
+-   [x] T007 [P] Implement URL deduplication logic in `src/services/url_extractor.py` to remove duplicate URLs while preserving order (first occurrence kept)
 
 ---
 
@@ -80,16 +80,16 @@ Phase 2 (Foundational) → Phase 3 (US1) → Phase 4 (US2) → Phase 5 (Polish)
 3. ✅ Recipe URL with no images → empty images array or omitted property
 4. ✅ Recipe URL with mixed images → only relevant images included, irrelevant filtered out
 
--   [ ] T008 [P] [US1] Update Recipe model in `src/models/recipe.py` to add optional `images: Optional[List[HttpUrl]]` field with `Field(default_factory=list, description="Array of image URLs relevant to the recipe")`
--   [ ] T009 [US1] Integrate image extraction into `extract_recipe_content()` flow in `src/services/url_extractor.py` by fetching HTML, extracting images using `extract_image_urls()`, and handling extraction failures gracefully (log warning, return empty list)
--   [ ] T010 [US1] Update `_build_conversion_prompt()` in `src/services/claude_client.py` to accept `image_urls: List[str]` parameter and include image URLs section in prompt with guidance to identify relevant images and exclude irrelevant ones
--   [ ] T011 [US1] Update `convert_recipe()` method in `src/services/claude_client.py` to accept and pass `image_urls` parameter to `_build_conversion_prompt()`
--   [ ] T012 [US1] Update `convert_recipe_with_feedback()` method in `src/services/claude_client.py` to accept and pass `image_urls` parameter to `_build_conversion_prompt()`
--   [ ] T013 [US1] Update `convert_recipe()` function in `src/services/converter.py` to extract image URLs during URL extraction phase, pass them to Claude API calls, and handle extraction failures gracefully (per FR-009)
--   [ ] T014 [US1] Update recipe parsing logic in `src/services/converter.py` to handle optional `images` property from Claude response, defaulting to empty list if not present
--   [ ] T015 [US1] Update `recipe.schema.json` to add optional `images` property (type: array, items: string with format: url) without adding it to required fields array
--   [ ] T016 [P] [US1] Create unit tests in `tests/unit/test_image_extraction.py` for `extract_image_urls()` function covering: absolute URLs, relative URLs, srcset parsing, deduplication, invalid URL filtering, empty HTML, missing img tags
--   [ ] T017 [US1] Update integration tests in `tests/integration/test_api.py` to verify images property is included in conversion responses, test with recipes that have images and without images
+-   [x] T008 [P] [US1] Update Recipe model in `src/models/recipe.py` to add optional `images: Optional[List[HttpUrl]]` field with `Field(default_factory=list, description="Array of image URLs relevant to the recipe")`
+-   [x] T009 [US1] Integrate image extraction into `extract_recipe_content()` flow in `src/services/url_extractor.py` by fetching HTML, extracting images using `extract_image_urls()`, and handling extraction failures gracefully (log warning, return empty list)
+-   [x] T010 [US1] Update `_build_conversion_prompt()` in `src/services/claude_client.py` to accept `image_urls: List[str]` parameter and include image URLs section in prompt with guidance to identify relevant images and exclude irrelevant ones
+-   [x] T011 [US1] Update `convert_recipe()` method in `src/services/claude_client.py` to accept and pass `image_urls` parameter to `_build_conversion_prompt()`
+-   [x] T012 [US1] Update `convert_recipe_with_feedback()` method in `src/services/claude_client.py` to accept and pass `image_urls` parameter to `_build_conversion_prompt()`
+-   [x] T013 [US1] Update `convert_recipe()` function in `src/services/converter.py` to extract image URLs during URL extraction phase, pass them to Claude API calls, and handle extraction failures gracefully (per FR-009)
+-   [x] T014 [US1] Update recipe parsing logic in `src/services/converter.py` to handle optional `images` property from Claude response, defaulting to empty list if not present
+-   [x] T015 [US1] Update `recipe.schema.json` to add optional `images` property (type: array, items: string with format: url) without adding it to required fields array
+-   [x] T016 [P] [US1] Create unit tests in `tests/unit/test_image_extraction.py` for `extract_image_urls()` function covering: absolute URLs, relative URLs, srcset parsing, deduplication, invalid URL filtering, empty HTML, missing img tags
+-   [x] T017 [US1] Update integration tests in `tests/integration/test_api.py` to verify images property is included in conversion responses, test with recipes that have images and without images
 
 ---
 
@@ -105,9 +105,9 @@ Phase 2 (Foundational) → Phase 3 (US1) → Phase 4 (US2) → Phase 5 (Polish)
 2. ✅ Relative URLs converted to absolute using source URL as base
 3. ✅ Duplicate URLs removed, each unique URL appears only once
 
--   [ ] T018 [US2] Add validation in `src/services/converter.py` after parsing Claude response to re-validate and re-normalize image URLs from `images` array, ensuring all are absolute and valid (per FR-003, FR-004)
--   [ ] T019 [US2] Add deduplication step in `src/services/converter.py` after parsing Claude response to remove any duplicate URLs from `images` array (per FR-005)
--   [ ] T020 [P] [US2] Add unit tests in `tests/unit/test_image_extraction.py` for URL validation edge cases: protocol-relative URLs (//example.com), fragment-only URLs, malformed URLs, very long URLs
+-   [x] T018 [US2] Add validation in `src/services/converter.py` after parsing Claude response to re-validate and re-normalize image URLs from `images` array, ensuring all are absolute and valid (per FR-003, FR-004)
+-   [x] T019 [US2] Add deduplication step in `src/services/converter.py` after parsing Claude response to remove any duplicate URLs from `images` array (per FR-005)
+-   [x] T020 [P] [US2] Add unit tests in `tests/unit/test_image_extraction.py` for URL validation edge cases: protocol-relative URLs (//example.com), fragment-only URLs, malformed URLs, very long URLs
 
 ---
 
@@ -115,8 +115,8 @@ Phase 2 (Foundational) → Phase 3 (US1) → Phase 4 (US2) → Phase 5 (Polish)
 
 **Goal**: Final testing, documentation, and edge case handling
 
--   [ ] T021 Update logging in `src/services/url_extractor.py` and `src/services/converter.py` to include image extraction events (count of images found, extraction failures, validation warnings)
--   [ ] T022 Verify backward compatibility: test that recipes without images property still validate correctly, existing API responses work unchanged, schema allows optional images property
+-   [x] T021 Update logging in `src/services/url_extractor.py` and `src/services/converter.py` to include image extraction events (count of images found, extraction failures, validation warnings)
+-   [x] T022 Verify backward compatibility: test that recipes without images property still validate correctly, existing API responses work unchanged, schema allows optional images property
 
 ---
 

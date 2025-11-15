@@ -33,7 +33,9 @@ class ClaudeClient:
         # Security: Set timeout for API calls (30 seconds)
         self.timeout = 30.0
 
-    def _build_conversion_prompt(self, recipe_text: str, url: str, language: str) -> str:
+    def _build_conversion_prompt(
+        self, recipe_text: str, url: str, language: str, image_urls: List[str] = None
+    ) -> str:
         """
         Build the conversion prompt from template.
 
@@ -41,6 +43,7 @@ class ClaudeClient:
             recipe_text: Extracted recipe text content
             url: Source recipe URL
             language: Target language code
+            image_urls: Optional list of image URLs found on the recipe page
 
         Returns:
             Formatted prompt string
@@ -200,9 +203,30 @@ Example output structure:
 
 Now convert the provided recipe following all requirements above."""
 
-        return prompt_template.format(recipe=recipe_text, url=url, language=language)
+        # Add image URLs section if available
+        if image_urls:
+            image_section = f"""
 
-    def convert_recipe(self, recipe_text: str, url: str, language: str) -> str:
+## Image URLs
+
+The following image URLs were found on the recipe page:
+{chr(10).join(f"- {img_url}" for img_url in image_urls)}
+
+Please identify which images are relevant to the recipe:
+- **Include**: Images of the finished dish, ingredients, cooking steps, or preparation techniques
+- **Exclude**: Ads, navigation icons, author photos, social media buttons, logos, or other non-recipe images
+
+Prioritize the most relevant recipe images. Include relevant image URLs in the `images` array in your JSON response. If no images are relevant, include an empty `images` array.
+"""
+        else:
+            image_section = ""
+
+        full_prompt = prompt_template.format(recipe=recipe_text, url=url, language=language)
+        return full_prompt + image_section
+
+    def convert_recipe(
+        self, recipe_text: str, url: str, language: str, image_urls: List[str] = None
+    ) -> str:
         """
         Convert recipe text to structured JSON using Claude API.
 
@@ -210,6 +234,7 @@ Now convert the provided recipe following all requirements above."""
             recipe_text: Extracted recipe text content
             url: Source recipe URL
             language: Target language code
+            image_urls: Optional list of image URLs found on the recipe page
 
         Returns:
             JSON string response from Claude API
@@ -220,10 +245,10 @@ Now convert the provided recipe following all requirements above."""
         try:
             logger.info(
                 "Calling Claude API for recipe conversion",
-                extra={"language": language},
+                extra={"language": language, "image_count": len(image_urls) if image_urls else 0},
             )
 
-            prompt = self._build_conversion_prompt(recipe_text, url, language)
+            prompt = self._build_conversion_prompt(recipe_text, url, language, image_urls)
 
             # Include prefill assistant response to guide Claude to start with recipe_analysis
             messages = [
@@ -267,6 +292,7 @@ Now convert the provided recipe following all requirements above."""
         language: str,
         conversation_history: Optional[List[dict]] = None,
         validation_errors: Optional[str] = None,
+        image_urls: List[str] = None,
     ) -> str:
         """
         Convert recipe with error feedback for retry (per FR-007).
@@ -277,6 +303,7 @@ Now convert the provided recipe following all requirements above."""
             language: Target language code
             conversation_history: Previous messages in conversation
             validation_errors: Validation error feedback to send to LLM
+            image_urls: Optional list of image URLs found on the recipe page
 
         Returns:
             JSON string response from Claude API
@@ -289,11 +316,12 @@ Now convert the provided recipe following all requirements above."""
                 "Calling Claude API with validation feedback",
                 extra={
                     "has_feedback": validation_errors is not None,
+                    "image_count": len(image_urls) if image_urls else 0,
                 },
             )
 
             # Build initial prompt
-            prompt = self._build_conversion_prompt(recipe_text, url, language)
+            prompt = self._build_conversion_prompt(recipe_text, url, language, image_urls)
 
             # Build messages list
             messages = [{"role": "user", "content": prompt}]

@@ -431,6 +431,127 @@ class TestJobStatusEndpoint:
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.api.handler.get_job")
+    def test_get_job_status_completed_with_images(self, mock_get_job):
+        """Test getting status for completed job with images property included."""
+        from datetime import datetime, timezone
+
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
+        recipe = Recipe(
+            name="Chocolate Cake",
+            description="A delicious chocolate cake recipe",
+            preparationDuration="PT15M",
+            cookingDuration="PT45M",
+            sourceUrl="https://example.com/recipe",
+            images=[
+                "https://example.com/images/cake-finished.jpg",
+                "https://example.com/images/cake-ingredients.jpg",
+            ],
+            ingredients=[
+                {"name": "flour", "amount": {"value": 200, "unit": "Gram"}},
+            ],
+            steps=[
+                {
+                    "title": "Mix",
+                    "note": "until smooth",
+                    "ingredients": [{"name": "flour", "amount": {"value": 200, "unit": "Gram"}}],
+                    "utensils": ["bowl"],
+                    "requires": [],
+                },
+            ],
+        )
+        result = JobResult(recipe=recipe)
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.COMPLETED,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=now,
+            request=request,
+            result=result,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_get_job.return_value = mock_job
+
+        event = create_lambda_event_with_path_params(
+            {"jobId": "550e8400-e29b-41d4-a716-446655440000"}
+        )
+
+        response = get_job_status(event, None)
+
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+        assert body["status"] == "completed"
+        assert "result" in body
+        assert "recipe" in body["result"]
+        assert "images" in body["result"]["recipe"]
+        assert isinstance(body["result"]["recipe"]["images"], list)
+        assert len(body["result"]["recipe"]["images"]) == 2
+        assert "https://example.com/images/cake-finished.jpg" in body["result"]["recipe"]["images"]
+        assert (
+            "https://example.com/images/cake-ingredients.jpg" in body["result"]["recipe"]["images"]
+        )
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler.get_job")
+    def test_get_job_status_completed_without_images(self, mock_get_job):
+        """Test getting status for completed job without images (backward compatibility)."""
+        from datetime import datetime, timezone
+
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
+        recipe = Recipe(
+            name="Simple Salad",
+            description="Basic green salad",
+            preparationDuration="PT5M",
+            cookingDuration="PT0M",
+            sourceUrl="https://example.com/recipe",
+            ingredients=[
+                {"name": "lettuce", "amount": {"value": 200, "unit": "Gram"}},
+            ],
+            steps=[
+                {
+                    "title": "Wash",
+                    "note": "thoroughly",
+                    "ingredients": [{"name": "lettuce", "amount": {"value": 200, "unit": "Gram"}}],
+                    "utensils": ["colander"],
+                    "requires": [],
+                },
+            ],
+        )
+        result = JobResult(recipe=recipe)
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.COMPLETED,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=now,
+            request=request,
+            result=result,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_get_job.return_value = mock_job
+
+        event = create_lambda_event_with_path_params(
+            {"jobId": "550e8400-e29b-41d4-a716-446655440000"}
+        )
+
+        response = get_job_status(event, None)
+
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+        assert body["status"] == "completed"
+        assert "result" in body
+        assert "recipe" in body["result"]
+        # Images should be present (defaults to empty list) or omitted
+        if "images" in body["result"]["recipe"]:
+            assert isinstance(body["result"]["recipe"]["images"], list)
+            assert len(body["result"]["recipe"]["images"]) == 0
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler.get_job")
     def test_get_job_status_not_found(self, mock_get_job):
         """Test getting status for non-existent job returns 404."""
         mock_get_job.return_value = None

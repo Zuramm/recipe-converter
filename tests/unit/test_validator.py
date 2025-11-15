@@ -48,6 +48,31 @@ class TestJSONSchemaValidation:
         assert len(errors) > 0
         assert any(e.type == "JSON_SCHEMA_ERROR" for e in errors)
 
+    def test_recipe_without_images_property_valid(self, valid_recipe):
+        """Recipe without images property should still validate (backward compatibility)."""
+        # Remove images if present
+        recipe_without_images = valid_recipe.copy()
+        recipe_without_images.pop("images", None)
+        errors = validate_json_schema(recipe_without_images)
+        assert len(errors) == 0
+
+    def test_recipe_with_empty_images_array_valid(self, valid_recipe):
+        """Recipe with empty images array should validate."""
+        recipe_with_empty_images = valid_recipe.copy()
+        recipe_with_empty_images["images"] = []
+        errors = validate_json_schema(recipe_with_empty_images)
+        assert len(errors) == 0
+
+    def test_recipe_with_images_property_valid(self, valid_recipe):
+        """Recipe with images property should validate."""
+        recipe_with_images = valid_recipe.copy()
+        recipe_with_images["images"] = [
+            "https://example.com/image1.jpg",
+            "https://example.com/image2.jpg",
+        ]
+        errors = validate_json_schema(recipe_with_images)
+        assert len(errors) == 0
+
     def test_invalid_field_type_fails(self, valid_recipe):
         """Recipe with invalid field type should fail validation."""
         invalid = valid_recipe.copy()

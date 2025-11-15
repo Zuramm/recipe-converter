@@ -75,10 +75,17 @@ def convert_recipe(
     if language_error:
         return language_error
 
-    # Extract recipe content from URL (only once, reused for all retries)
+    # Extract recipe content and images from URL (only once, reused for all retries)
     try:
-        logger.info("Extracting recipe content from URL")
-        recipe_text = extract_recipe_content(str(request.url))
+        logger.info("Extracting recipe content and images from URL")
+        extraction_result = extract_recipe_content(str(request.url), extract_images=True)
+
+        # Handle return type: can be str or tuple[str, List[str]]
+        if isinstance(extraction_result, tuple):
+            recipe_text, image_urls = extraction_result
+        else:
+            recipe_text = extraction_result
+            image_urls = []
 
         # Edge case: Validate recipe text length before processing
         if len(recipe_text) > 50000:
@@ -92,9 +99,27 @@ def convert_recipe(
                 extra={"length": len(recipe_text)},
             )
 
+        logger.info(
+            "Extracted recipe content and images",
+            extra={"text_length": len(recipe_text), "image_count": len(image_urls)},
+        )
+
     except URLExtractionError as e:
         logger.error("URL extraction failed", extra={"error": str(e)})
         return create_url_extraction_error(str(request.url), str(e))
+    except Exception as e:
+        # Handle image extraction failures gracefully (per FR-009)
+        logger.warning(
+            "Image extraction failed, continuing without images",
+            extra={"url": str(request.url), "error": str(e)},
+        )
+        # Try to extract just text content without images
+        try:
+            recipe_text = extract_recipe_content(str(request.url), extract_images=False)
+            image_urls = []
+        except URLExtractionError as url_error:
+            logger.error("URL extraction failed", extra={"error": str(url_error)})
+            return create_url_extraction_error(str(request.url), str(url_error))
 
     # Retry loop: up to 3 retries, 4 total attempts (per FR-008)
     claude_client = ClaudeClient()
@@ -117,6 +142,7 @@ def convert_recipe(
                     recipe_text=recipe_text,
                     url=str(request.url),
                     language=request.language,
+                    image_urls=image_urls,
                 )
                 # Store initial assistant response for conversation history
                 conversation_history.append(
@@ -134,6 +160,7 @@ def convert_recipe(
                     language=request.language,
                     conversation_history=conversation_history,
                     validation_errors=validation_feedback,
+                    image_urls=image_urls,
                 )
                 # Add user feedback and assistant response to history
                 conversation_history.append(
@@ -228,10 +255,59 @@ def convert_recipe(
             # If validation passed, return success
             if not validation_errors:
                 try:
+                    # Handle optional images property (default to empty list if not present)
+                    if "images" not in recipe_data:
+                        recipe_data["images"] = []
+                    elif recipe_data["images"] is None:
+                        recipe_data["images"] = []
+
+                    # Re-validate and re-normalize image URLs (per FR-003, FR-004, FR-005)
+                    if recipe_data.get("images"):
+                        from urllib.parse import urljoin
+                        from pydantic import HttpUrl, ValidationError as PydanticValidationError
+
+                        original_images = recipe_data["images"]
+                        validated_images = []
+                        seen = set()
+                        source_url = str(request.url)
+
+                        for img_url in original_images:
+                            try:
+                                # Normalize relative URLs to absolute
+                                if not img_url.startswith(("http://", "https://")):
+                                    img_url = urljoin(source_url, img_url)
+
+                                # Validate URL format
+                                HttpUrl(img_url)
+
+                                # Deduplicate
+                                if img_url not in seen:
+                                    validated_images.append(img_url)
+                                    seen.add(img_url)
+                            except (PydanticValidationError, ValueError) as e:
+                                # Filter out invalid URLs with logging
+                                logger.debug(
+                                    "Filtering out invalid image URL from Claude response",
+                                    extra={"url": img_url, "error": str(e)},
+                                )
+                                continue
+
+                        recipe_data["images"] = validated_images
+                        logger.info(
+                            "Validated and normalized image URLs",
+                            extra={
+                                "original_count": len(original_images),
+                                "validated_count": len(validated_images),
+                            },
+                        )
+
                     recipe = Recipe(**recipe_data)
                     logger.info(
                         "Recipe conversion successful",
-                        extra={"attempt": attempt},
+                        extra={
+                            "attempt": attempt,
+                            "image_count": len(recipe.images) if recipe.images else 0,
+                        },
                     )
                     return ConversionResponse(recipe=recipe)
                 except Exception as e:
