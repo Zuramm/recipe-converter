@@ -24,9 +24,7 @@ class TestJobDynamoDBConversion:
     def test_job_to_dynamodb_item(self):
         """Test converting ConversionJob to DynamoDB item format."""
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="recipe-123", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         job = ConversionJob(
             jobId="test-job-id",
             status=JobStatus.PENDING,
@@ -44,7 +42,7 @@ class TestJobDynamoDBConversion:
         assert item["jobId"]["S"] == "test-job-id"
         assert item["status"]["S"] == "pending"
         assert item["url"]["S"] == "https://example.com/recipe"
-        assert item["id-language"]["S"] == "recipe-123#en"
+        assert item["url-language"]["S"] == "https://example.com/recipe#en"
         assert "ttl" in item
 
     def test_dynamodb_item_to_job(self):
@@ -58,7 +56,6 @@ class TestJobDynamoDBConversion:
             "request": {
                 "M": {
                     "url": {"S": "https://example.com/recipe"},
-                    "id": {"S": "recipe-123"},
                     "language": {"S": "en"},
                 }
             },
@@ -70,7 +67,6 @@ class TestJobDynamoDBConversion:
         assert job.jobId == "test-job-id"
         assert job.status == JobStatus.PENDING
         assert str(job.request.url) == "https://example.com/recipe"
-        assert job.request.id == "recipe-123"
         assert job.request.language == "en"
 
     def test_dynamodb_item_to_job_with_result(self):
@@ -78,7 +74,6 @@ class TestJobDynamoDBConversion:
         now = datetime.now(timezone.utc)
         recipe_json = json.dumps(
             {
-                "id": "recipe-123",
                 "name": "Test Recipe",
                 "description": "A test recipe",
                 "preparationDuration": "PT15M",
@@ -98,7 +93,6 @@ class TestJobDynamoDBConversion:
             "request": {
                 "M": {
                     "url": {"S": "https://example.com/recipe"},
-                    "id": {"S": "recipe-123"},
                     "language": {"S": "en"},
                 }
             },
@@ -110,7 +104,6 @@ class TestJobDynamoDBConversion:
 
         assert job.status == JobStatus.COMPLETED
         assert job.result is not None
-        assert job.result.recipe.id == "recipe-123"
 
     def test_dynamodb_item_to_job_with_error(self):
         """Test converting DynamoDB item with error to ConversionJob."""
@@ -124,7 +117,6 @@ class TestJobDynamoDBConversion:
             "request": {
                 "M": {
                     "url": {"S": "https://example.com/recipe"},
-                    "id": {"S": "recipe-123"},
                     "language": {"S": "en"},
                 }
             },
@@ -157,9 +149,7 @@ class TestCreateJob:
         mock_get_client.return_value = mock_dynamodb
         mock_dynamodb.put_item.return_value = {}
 
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="recipe-123", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
 
         job = create_job(request)
 
@@ -179,9 +169,7 @@ class TestCreateJob:
         error_response = {"Error": {"Code": "ResourceNotFoundException"}}
         mock_dynamodb.put_item.side_effect = ClientError(error_response, "PutItem")
 
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="recipe-123", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
 
         with pytest.raises(ValueError, match="DynamoDB table not found"):
             create_job(request)
@@ -206,7 +194,6 @@ class TestGetJob:
             "request": {
                 "M": {
                     "url": {"S": "https://example.com/recipe"},
-                    "id": {"S": "recipe-123"},
                     "language": {"S": "en"},
                 }
             },
@@ -242,9 +229,7 @@ class TestCreateJobOrReturnExisting:
     def test_returns_existing_job_if_duplicate_found(self, mock_create_job, mock_find_duplicate):
         """Test that existing job is returned if duplicate found."""
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="recipe-123", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         existing_job = ConversionJob(
             jobId="existing-job-id",
             status=JobStatus.PENDING,
@@ -270,9 +255,7 @@ class TestCreateJobOrReturnExisting:
     def test_creates_new_job_if_no_duplicate(self, mock_create_job, mock_find_duplicate):
         """Test that new job is created if no duplicate found."""
         now = datetime.now(timezone.utc)
-        request = ConversionRequest(
-            url="https://example.com/recipe", id="recipe-123", language="en"
-        )
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
         new_job = ConversionJob(
             jobId="new-job-id",
             status=JobStatus.PENDING,

@@ -65,7 +65,6 @@ def process_job(job_id: str) -> None:
             "Executing conversion",
             extra={
                 "job_id": job_id,
-                "recipe_id": job.request.id,
                 "url": str(job.request.url),
                 "language": job.request.language,
             },
@@ -77,7 +76,7 @@ def process_job(job_id: str) -> None:
             # Conversion successful
             logger.info(
                 "Conversion completed successfully",
-                extra={"job_id": job_id, "recipe_id": job.request.id},
+                extra={"job_id": job_id},
             )
             job_result = JobResult(recipe=result.recipe)
             update_job_status(
@@ -93,7 +92,6 @@ def process_job(job_id: str) -> None:
                 "Conversion failed",
                 extra={
                     "job_id": job_id,
-                    "recipe_id": job.request.id,
                     "error_code": error_code,
                 },
             )
@@ -116,7 +114,8 @@ def process_job(job_id: str) -> None:
                 error=error,
             )
             logger.info(
-                "Job marked as failed", extra={"job_id": job_id, "error_code": job_error_code}
+                "Job marked as failed",
+                extra={"job_id": job_id, "error_code": job_error_code},
             )
         else:
             # Unexpected result type
@@ -135,7 +134,8 @@ def process_job(job_id: str) -> None:
                 error=error,
             )
             logger.info(
-                "Job marked as failed due to unexpected result type", extra={"job_id": job_id}
+                "Job marked as failed due to unexpected result type",
+                extra={"job_id": job_id},
             )
 
     except ValueError as e:

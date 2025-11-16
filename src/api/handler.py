@@ -14,7 +14,6 @@ from src.services.job_processor import process_job
 from src.services.job_service import create_job_or_return_existing, get_job
 from src.utils.logging import setup_logging, get_logger
 from src.utils.rate_limiter import get_rate_limiter
-from src.utils.security import sanitize_string, validate_recipe_id
 
 # Setup logging on module import
 setup_logging()
@@ -143,27 +142,6 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             },
         )
 
-        # Sanitize and validate inputs
-        if "id" in body:
-            body["id"] = sanitize_string(body["id"], max_length=200)
-            if not validate_recipe_id(body["id"]):
-                logger.error(
-                    "Invalid recipe ID format",
-                    extra={"request_id": request_id, "recipe_id": body.get("id")},
-                )
-                error_response = ErrorResponse(
-                    error={
-                        "code": "INVALID_REQUEST",
-                        "message": "Invalid recipe ID format",
-                        "details": None,
-                    }
-                )
-                return {
-                    "statusCode": 400,
-                    "headers": headers,
-                    "body": error_response.model_dump_json(),
-                }
-
         # Create conversion request
         try:
             request = ConversionRequest(**body)
@@ -188,7 +166,7 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         # Create job or return existing
         logger.info(
             "Creating or retrieving job",
-            extra={"request_id": request_id, "recipe_id": request.id},
+            extra={"request_id": request_id},
         )
         job = create_job_or_return_existing(request)
 
@@ -199,7 +177,6 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 "request_id": request_id,
                 "job_id": job.jobId,
                 "status": job.status.value,
-                "recipe_id": request.id,
             },
         )
 

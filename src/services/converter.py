@@ -57,7 +57,7 @@ def convert_recipe(
     Conversion orchestration with retry logic: URL extraction → Claude API → validation → retry if needed.
 
     Args:
-        request: Conversion request with URL, ID, and language
+        request: Conversion request with URL and language
 
     Returns:
         ConversionResponse with recipe, or ErrorResponse if conversion fails
@@ -65,7 +65,6 @@ def convert_recipe(
     logger.info(
         "Starting recipe conversion",
         extra={
-            "recipe_id": request.id,
             "url": str(request.url),
             "language": request.language,
         },
@@ -76,26 +75,51 @@ def convert_recipe(
     if language_error:
         return language_error
 
-    # Extract recipe content from URL (only once, reused for all retries)
+    # Extract recipe content and images from URL (only once, reused for all retries)
     try:
-        logger.info("Extracting recipe content from URL", extra={"recipe_id": request.id})
-        recipe_text = extract_recipe_content(str(request.url))
+        logger.info("Extracting recipe content and images from URL")
+        extraction_result = extract_recipe_content(str(request.url), extract_images=True)
+
+        # Handle return type: can be str or tuple[str, List[str]]
+        if isinstance(extraction_result, tuple):
+            recipe_text, image_urls = extraction_result
+        else:
+            recipe_text = extraction_result
+            image_urls = []
 
         # Edge case: Validate recipe text length before processing
         if len(recipe_text) > 50000:
             logger.warning(
                 "Recipe text is very long, may impact performance",
-                extra={"recipe_id": request.id, "length": len(recipe_text)},
+                extra={"length": len(recipe_text)},
             )
         if len(recipe_text) < 100:
             logger.warning(
                 "Recipe text is very short, may not contain enough information",
-                extra={"recipe_id": request.id, "length": len(recipe_text)},
+                extra={"length": len(recipe_text)},
             )
 
+        logger.info(
+            "Extracted recipe content and images",
+            extra={"text_length": len(recipe_text), "image_count": len(image_urls)},
+        )
+
     except URLExtractionError as e:
-        logger.error("URL extraction failed", extra={"recipe_id": request.id, "error": str(e)})
+        logger.error("URL extraction failed", extra={"error": str(e)})
         return create_url_extraction_error(str(request.url), str(e))
+    except Exception as e:
+        # Handle image extraction failures gracefully (per FR-009)
+        logger.warning(
+            "Image extraction failed, continuing without images",
+            extra={"url": str(request.url), "error": str(e)},
+        )
+        # Try to extract just text content without images
+        try:
+            recipe_text = extract_recipe_content(str(request.url), extract_images=False)
+            image_urls = []
+        except URLExtractionError as url_error:
+            logger.error("URL extraction failed", extra={"error": str(url_error)})
+            return create_url_extraction_error(str(request.url), str(url_error))
 
     # Retry loop: up to 3 retries, 4 total attempts (per FR-008)
     claude_client = ClaudeClient()
@@ -107,7 +131,6 @@ def convert_recipe(
             logger.info(
                 "Claude API conversion attempt",
                 extra={
-                    "recipe_id": request.id,
                     "attempt": attempt,
                     "max_attempts": MAX_CONVERSION_ATTEMPTS,
                 },
@@ -117,9 +140,9 @@ def convert_recipe(
             if attempt == 1:
                 json_response = claude_client.convert_recipe(
                     recipe_text=recipe_text,
-                    recipe_id=request.id,
                     url=str(request.url),
                     language=request.language,
+                    image_urls=image_urls,
                 )
                 # Store initial assistant response for conversation history
                 conversation_history.append(
@@ -133,11 +156,11 @@ def convert_recipe(
                 validation_feedback = format_validation_errors_for_llm(last_validation_errors)
                 json_response = claude_client.convert_recipe_with_feedback(
                     recipe_text=recipe_text,
-                    recipe_id=request.id,
                     url=str(request.url),
                     language=request.language,
                     conversation_history=conversation_history,
                     validation_errors=validation_feedback,
+                    image_urls=image_urls,
                 )
                 # Add user feedback and assistant response to history
                 conversation_history.append(
@@ -162,7 +185,6 @@ def convert_recipe(
                 logger.error(
                     "Failed to parse Claude response as JSON",
                     extra={
-                        "recipe_id": request.id,
                         "attempt": attempt,
                         "error": str(e),
                     },
@@ -182,7 +204,6 @@ def convert_recipe(
 
             # Edge case: Check for missing required fields before validation
             required_fields = [
-                "id",
                 "name",
                 "description",
                 "preparationDuration",
@@ -196,7 +217,6 @@ def convert_recipe(
                 logger.warning(
                     "Recipe data missing required fields",
                     extra={
-                        "recipe_id": request.id,
                         "attempt": attempt,
                         "missing_fields": missing_fields,
                     },
@@ -215,7 +235,7 @@ def convert_recipe(
                 continue
 
             # Validate recipe (per FR-004, FR-005, FR-006)
-            logger.info("Validating recipe", extra={"recipe_id": request.id, "attempt": attempt})
+            logger.info("Validating recipe", extra={"attempt": attempt})
             validation_errors = []
 
             # JSON schema validation
@@ -235,10 +255,59 @@ def convert_recipe(
             # If validation passed, return success
             if not validation_errors:
                 try:
+                    # Handle optional images property (default to empty list if not present)
+                    if "images" not in recipe_data:
+                        recipe_data["images"] = []
+                    elif recipe_data["images"] is None:
+                        recipe_data["images"] = []
+
+                    # Re-validate and re-normalize image URLs (per FR-003, FR-004, FR-005)
+                    if recipe_data.get("images"):
+                        from urllib.parse import urljoin
+                        from pydantic import HttpUrl, ValidationError as PydanticValidationError
+
+                        original_images = recipe_data["images"]
+                        validated_images = []
+                        seen = set()
+                        source_url = str(request.url)
+
+                        for img_url in original_images:
+                            try:
+                                # Normalize relative URLs to absolute
+                                if not img_url.startswith(("http://", "https://")):
+                                    img_url = urljoin(source_url, img_url)
+
+                                # Validate URL format
+                                HttpUrl(img_url)
+
+                                # Deduplicate
+                                if img_url not in seen:
+                                    validated_images.append(img_url)
+                                    seen.add(img_url)
+                            except (PydanticValidationError, ValueError) as e:
+                                # Filter out invalid URLs with logging
+                                logger.debug(
+                                    "Filtering out invalid image URL from Claude response",
+                                    extra={"url": img_url, "error": str(e)},
+                                )
+                                continue
+
+                        recipe_data["images"] = validated_images
+                        logger.info(
+                            "Validated and normalized image URLs",
+                            extra={
+                                "original_count": len(original_images),
+                                "validated_count": len(validated_images),
+                            },
+                        )
+
                     recipe = Recipe(**recipe_data)
                     logger.info(
                         "Recipe conversion successful",
-                        extra={"recipe_id": request.id, "attempt": attempt},
+                        extra={
+                            "attempt": attempt,
+                            "image_count": len(recipe.images) if recipe.images else 0,
+                        },
                     )
                     return ConversionResponse(recipe=recipe)
                 except Exception as e:
@@ -246,7 +315,6 @@ def convert_recipe(
                     logger.error(
                         "Failed to create Recipe object from validated data",
                         extra={
-                            "recipe_id": request.id,
                             "attempt": attempt,
                             "error": str(e),
                         },
@@ -269,7 +337,6 @@ def convert_recipe(
             logger.warning(
                 "Recipe validation failed, will retry",
                 extra={
-                    "recipe_id": request.id,
                     "attempt": attempt,
                     "error_count": len(validation_errors),
                     "errors": [e.type for e in validation_errors],
@@ -281,7 +348,6 @@ def convert_recipe(
                 logger.error(
                     "Max retries exceeded",
                     extra={
-                        "recipe_id": request.id,
                         "attempts": MAX_CONVERSION_ATTEMPTS,
                     },
                 )
@@ -291,13 +357,13 @@ def convert_recipe(
 
         except ClaudeAPIError as e:
             # LLM API errors are unrecoverable - return immediately (per FR-003)
-            logger.error("Claude API error", extra={"recipe_id": request.id, "error": str(e)})
+            logger.error("Claude API error", extra={"error": str(e)})
             return create_llm_api_error(str(e))
         except json.JSONDecodeError as e:
             # This should not be reached due to earlier handling, but keep as fallback
             logger.error(
                 "Failed to parse Claude API response as JSON",
-                extra={"recipe_id": request.id, "attempt": attempt, "error": str(e)},
+                extra={"attempt": attempt, "error": str(e)},
             )
             # Treat JSON decode error as validation error for retry
             last_validation_errors = [
@@ -315,7 +381,7 @@ def convert_recipe(
         except Exception as e:
             logger.error(
                 "Unexpected error during conversion",
-                extra={"recipe_id": request.id, "attempt": attempt, "error": str(e)},
+                extra={"attempt": attempt, "error": str(e)},
             )
             return create_llm_api_error(f"Unexpected error: {str(e)}")
 
