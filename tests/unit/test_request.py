@@ -40,10 +40,11 @@ class TestConversionRequestModel:
         error_fields = [error["loc"] for error in errors]
         assert any("model" in str(loc) for loc in error_fields)
 
-    def test_model_case_sensitive(self):
-        """Test that model values are case-sensitive (must be lowercase)."""
-        with pytest.raises(ValidationError):
-            ConversionRequest(url="https://example.com/recipe", language="en", model="Haiku")
+    def test_model_case_insensitive(self):
+        """Test that model values are normalized to lowercase."""
+        # Model values are normalized to lowercase, so "Haiku" becomes "haiku"
+        request = ConversionRequest(url="https://example.com/recipe", language="en", model="Haiku")
+        assert request.model == "haiku"
 
     def test_model_defaults_to_sonet(self):
         """Test that model defaults to sonet when not provided."""
