@@ -91,16 +91,16 @@
 
 ### Implementation for User Story 2
 
-- [ ] T023 [US2] Extend RateLimiter.is_allowed() to accept model parameter in src/utils/rate_limiter.py
-- [ ] T024 [US2] Modify rate limiter to track weighted consumption (floating-point) instead of simple count in src/utils/rate_limiter.py
-- [ ] T025 [US2] Update request history storage to include weight values in src/utils/rate_limiter.py
-- [ ] T026 [US2] Implement weighted consumption calculation (sum of weights within window) in src/utils/rate_limiter.py
-- [ ] T027 [US2] Update rate limit check logic to use weighted budget (10.0 points) in src/utils/rate_limiter.py
-- [ ] T028 [US2] Pass model parameter from handler to rate limiter in src/api/handler.py
-- [ ] T029 [US2] Update rate limit error response to include weighted consumption details in src/api/handler.py
-- [ ] T030 [US2] Add rate limit headers (X-RateLimit-Limit, X-RateLimit-Remaining) to responses in src/api/handler.py
-- [ ] T031 [US2] Add logging for weighted consumption tracking in src/utils/rate_limiter.py
-- [ ] T032 [US2] Ensure default model (sonet) uses sonet weight for backward compatibility in src/utils/rate_limiter.py
+- [x] T023 [US2] Extend RateLimiter.is_allowed() to accept model parameter in src/utils/rate_limiter.py
+- [x] T024 [US2] Modify rate limiter to track weighted consumption (floating-point) instead of simple count in src/utils/rate_limiter.py
+- [x] T025 [US2] Update request history storage to include weight values in src/utils/rate_limiter.py
+- [x] T026 [US2] Implement weighted consumption calculation (sum of weights within window) in src/utils/rate_limiter.py
+- [x] T027 [US2] Update rate limit check logic to use weighted budget (10.0 points) in src/utils/rate_limiter.py
+- [x] T028 [US2] Pass model parameter from handler to rate limiter in src/api/handler.py
+- [x] T029 [US2] Update rate limit error response to include weighted consumption details in src/api/handler.py
+- [x] T030 [US2] Add rate limit headers (X-RateLimit-Limit, X-RateLimit-Remaining) to responses in src/api/handler.py
+- [x] T031 [US2] Add logging for weighted consumption tracking in src/utils/rate_limiter.py
+- [x] T032 [US2] Ensure default model (sonet) uses sonet weight for backward compatibility in src/utils/rate_limiter.py
 
 **Checkpoint**: At this point, User Stories 1 AND 2 should both work independently. The system applies weighted rate limiting based on model selection, allowing more haiku requests than sonet within the same time window.
 
