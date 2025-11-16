@@ -35,8 +35,8 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T003 Create ModelSelection utility class in src/utils/model_selection.py for mapping user-friendly names to API identifiers
-- [ ] T004 [P] Add model weight lookup function in src/utils/rate_limiter.py
+- [x] T003 Create ModelSelection utility class in src/utils/model_selection.py for mapping user-friendly names to API identifiers
+- [x] T004 [P] Add model weight lookup function in src/utils/rate_limiter.py
 
 **Checkpoint**: Foundation ready - user story implementation can now begin
 
