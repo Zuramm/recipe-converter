@@ -139,6 +139,7 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 "request_id": request_id,
                 "url": body.get("url"),
                 "language": body.get("language"),
+                "model": body.get("model", "sonet"),  # Log model selection
             },
         )
 

@@ -59,14 +59,14 @@
 
 ### Implementation for User Story 1
 
-- [ ] T009 [US1] Add optional model field to ConversionRequest in src/models/request.py with Pydantic enum validation ("haiku" or "sonet")
-- [ ] T010 [US1] Implement model defaulting logic (default to "sonet" when not provided) in src/models/request.py
-- [ ] T011 [US1] Add model parameter validation error handling in src/api/handler.py
-- [ ] T012 [US1] Update ClaudeClient to accept and use model parameter in src/services/claude_client.py
-- [ ] T013 [US1] Map user-friendly model names to Anthropic API identifiers in src/services/claude_client.py
-- [ ] T014 [US1] Pass model parameter from handler through to Claude client in src/api/handler.py
-- [ ] T015 [US1] Add logging for model selection in src/api/handler.py and src/services/claude_client.py
-- [ ] T016 [US1] Store model selection in job record for tracking in src/services/job_service.py
+- [x] T009 [US1] Add optional model field to ConversionRequest in src/models/request.py with Pydantic enum validation ("haiku" or "sonet")
+- [x] T010 [US1] Implement model defaulting logic (default to "sonet" when not provided) in src/models/request.py
+- [x] T011 [US1] Add model parameter validation error handling in src/api/handler.py
+- [x] T012 [US1] Update ClaudeClient to accept and use model parameter in src/services/claude_client.py
+- [x] T013 [US1] Map user-friendly model names to Anthropic API identifiers in src/services/claude_client.py
+- [x] T014 [US1] Pass model parameter from handler through to Claude client in src/api/handler.py
+- [x] T015 [US1] Add logging for model selection in src/api/handler.py and src/services/claude_client.py
+- [x] T016 [US1] Store model selection in job record for tracking in src/services/job_service.py
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently. Users can select haiku or sonet models, and the system uses the selected model for conversion.
 

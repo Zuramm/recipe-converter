@@ -373,9 +373,10 @@ class TestConvertEndpoint:
         # Verify job was created with haiku model
         assert mock_create_job.called
         call_args = mock_create_job.call_args
-        created_job = call_args[0][0] if call_args[0] else None
-        if created_job:
-            assert created_job.request.model == "haiku"
+        # The first argument to create_job is the ConversionRequest
+        created_request = call_args[0][0] if call_args[0] else None
+        if created_request:
+            assert created_request.model == "haiku"
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.api.handler._invoke_processor_lambda")
@@ -489,9 +490,10 @@ class TestConvertEndpoint:
         # Verify job was created with default model (sonet)
         assert mock_create_job.called
         call_args = mock_create_job.call_args
-        created_job = call_args[0][0] if call_args[0] else None
-        if created_job:
-            assert created_job.request.model == "sonet"
+        # The first argument to create_job is the ConversionRequest
+        created_request = call_args[0][0] if call_args[0] else None
+        if created_request:
+            assert created_request.model == "sonet"
 
 
 class TestJobStatusEndpoint:
