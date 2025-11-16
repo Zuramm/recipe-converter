@@ -539,8 +539,7 @@ class TestWeightedRateLimiting:
                 }
             )
             response = convert(event, None)
-            # After implementation, all 10 should succeed
-            # assert response["statusCode"] == 200
+            assert response["statusCode"] == 200
 
         # 11th request should fail (over budget)
         event = create_lambda_event(
@@ -551,8 +550,7 @@ class TestWeightedRateLimiting:
             }
         )
         response = convert(event, None)
-        # After implementation, should return 429
-        # assert response["statusCode"] == 429
+        assert response["statusCode"] == 429
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.api.handler._invoke_processor_lambda")
@@ -594,8 +592,7 @@ class TestWeightedRateLimiting:
                 }
             )
             response = convert(event, None)
-            # After implementation, all 5 should succeed
-            # assert response["statusCode"] == 200
+            assert response["statusCode"] == 200
 
         # 6th request should fail (over budget)
         event = create_lambda_event(
@@ -606,8 +603,7 @@ class TestWeightedRateLimiting:
             }
         )
         response = convert(event, None)
-        # After implementation, should return 429
-        # assert response["statusCode"] == 429
+        assert response["statusCode"] == 429
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.api.handler._invoke_processor_lambda")
@@ -671,8 +667,7 @@ class TestWeightedRateLimiting:
                 }
             )
             response = convert(event, None)
-            # After implementation, all should succeed
-            # assert response["statusCode"] == 200
+            assert response["statusCode"] == 200
 
         for i in range(3):
             event = create_lambda_event(
@@ -683,8 +678,7 @@ class TestWeightedRateLimiting:
                 }
             )
             response = convert(event, None)
-            # After implementation, all should succeed
-            # assert response["statusCode"] == 200
+            assert response["statusCode"] == 200
 
         # Next request should fail (over budget)
         event = create_lambda_event(
@@ -695,8 +689,7 @@ class TestWeightedRateLimiting:
             }
         )
         response = convert(event, None)
-        # After implementation, should return 429
-        # assert response["statusCode"] == 429
+        assert response["statusCode"] == 429
 
 
 class TestBackwardCompatibility:
