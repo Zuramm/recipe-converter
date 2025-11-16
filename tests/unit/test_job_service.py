@@ -42,7 +42,7 @@ class TestJobDynamoDBConversion:
         assert item["jobId"]["S"] == "test-job-id"
         assert item["status"]["S"] == "pending"
         assert item["url"]["S"] == "https://example.com/recipe"
-        assert item["url-language"]["S"] == "https://example.com/recipe#en"
+        assert item["id-language"]["S"] == "https://example.com/recipe#en"
         assert "ttl" in item
 
     def test_dynamodb_item_to_job(self):

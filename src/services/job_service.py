@@ -65,7 +65,8 @@ def _job_to_dynamodb_item(job: ConversionJob) -> dict:
 
     # Add GSI attributes for duplicate detection
     item["url"] = {"S": str(job.request.url)}
-    item["url-language"] = {"S": f"{str(job.request.url)}#{job.request.language}"}
+    # Store id-language as url#language since we don't have a separate id field
+    item["id-language"] = {"S": f"{str(job.request.url)}#{job.request.language}"}
 
     return item
 
@@ -394,20 +395,20 @@ def find_duplicate_job(url: str, language: str) -> Optional[ConversionJob]:
     """
     dynamodb = get_dynamodb_client()
     table_name = get_jobs_table_name()
-    url_language_key = f"{url}#{language}"
+    id_language_key = f"{url}#{language}"
 
     try:
         response = dynamodb.query(
             TableName=table_name,
-            IndexName="url-language-index",
-            KeyConditionExpression="#url = :url AND #url_lang = :url_lang",
+            IndexName="url-id-language-index",
+            KeyConditionExpression="#url = :url AND #id_lang = :id_lang",
             ExpressionAttributeNames={
                 "#url": "url",
-                "#url_lang": "url-language",
+                "#id_lang": "id-language",
             },
             ExpressionAttributeValues={
                 ":url": {"S": url},
-                ":url_lang": {"S": url_language_key},
+                ":id_lang": {"S": id_language_key},
             },
         )
 
