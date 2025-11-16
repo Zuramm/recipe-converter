@@ -699,6 +699,113 @@ class TestWeightedRateLimiting:
         # assert response["statusCode"] == 429
 
 
+class TestBackwardCompatibility:
+    """Integration tests for backward compatibility (requests without model parameter)."""
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_request_without_model_defaults_to_sonet(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test that requests without model parameter default to sonet and use sonet weight."""
+        from datetime import datetime, timezone
+
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
+
+        # Create request without model parameter
+        event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "language": "en",
+            }
+        )
+
+        # Call handler
+        response = convert(event, None)
+
+        # Assertions
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+        assert "jobId" in body
+        # Verify job was created with default model (sonet)
+        assert mock_create_job.called
+        call_args = mock_create_job.call_args
+        created_request = call_args[0][0] if call_args[0] else None
+        if created_request:
+            assert created_request.model == "sonet"
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_rate_limiting_without_model_uses_sonet_weight(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test that rate limiting without model parameter uses sonet weight (2.0)."""
+        from datetime import datetime, timezone
+
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
+
+        # Make 5 requests without model (should all succeed - 10.0 points total with sonet weight)
+        for i in range(5):
+            event = create_lambda_event(
+                {
+                    "url": f"https://example.com/recipe{i}",
+                    "language": "en",
+                }
+            )
+            response = convert(event, None)
+            assert response["statusCode"] == 200
+
+        # 6th request should fail (over budget with sonet weight)
+        event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe5",
+                "language": "en",
+            }
+        )
+        response = convert(event, None)
+        assert response["statusCode"] == 429
+
+
 class TestJobStatusEndpoint:
     """Integration tests for GET /status/{jobId} endpoint."""
 

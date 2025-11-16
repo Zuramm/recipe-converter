@@ -112,8 +112,8 @@
 
 - [ ] T033 [P] Update API documentation with model parameter examples in README.md
 - [ ] T034 [P] Add model selection examples to quickstart guide in specs/004-model-rate-limit/quickstart.md
-- [ ] T035 [P] Add integration tests for backward compatibility (requests without model parameter) in tests/integration/test_api.py
-- [ ] T036 [P] Add edge case tests (invalid model values, boundary conditions) in tests/unit/test_request.py
+- [x] T035 [P] Add integration tests for backward compatibility (requests without model parameter) in tests/integration/test_api.py
+- [x] T036 [P] Add edge case tests (invalid model values, boundary conditions) in tests/unit/test_request.py
 - [ ] T037 Code cleanup and refactoring across modified files
 - [ ] T038 [P] Verify all acceptance scenarios from spec.md are covered by tests
 - [ ] T039 Run quickstart.md validation scenarios

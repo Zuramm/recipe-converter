@@ -50,3 +50,44 @@ class TestConversionRequestModel:
         """Test that model defaults to sonet when not provided."""
         request = ConversionRequest(url="https://example.com/recipe", language="en")
         assert request.model == "sonet"
+
+    def test_model_with_empty_string_defaults_to_sonet(self):
+        """Test that empty string model defaults to sonet."""
+        # Empty string should be normalized and defaulted
+        request = ConversionRequest(url="https://example.com/recipe", language="en", model="")
+        assert request.model == "sonet"
+
+    def test_model_with_none_defaults_to_sonet(self):
+        """Test that None model defaults to sonet."""
+        # None should default to sonet
+        request = ConversionRequest(url="https://example.com/recipe", language="en", model=None)
+        assert request.model == "sonet"
+
+    def test_model_with_whitespace_normalized(self):
+        """Test that model with whitespace is normalized."""
+        # Whitespace should be stripped and normalized
+        request = ConversionRequest(
+            url="https://example.com/recipe", language="en", model="  HAIKU  "
+        )
+        assert request.model == "haiku"
+
+    def test_model_boundary_conditions(self):
+        """Test boundary conditions for model parameter."""
+        # Valid models should work
+        request1 = ConversionRequest(url="https://example.com/recipe", language="en", model="haiku")
+        assert request1.model == "haiku"
+
+        request2 = ConversionRequest(url="https://example.com/recipe", language="en", model="sonet")
+        assert request2.model == "sonet"
+
+        # Invalid models should raise ValidationError
+        with pytest.raises(ValidationError):
+            ConversionRequest(url="https://example.com/recipe", language="en", model="invalid")
+
+    def test_model_with_special_characters(self):
+        """Test that model with special characters raises ValidationError."""
+        with pytest.raises(ValidationError):
+            ConversionRequest(url="https://example.com/recipe", language="en", model="haiku-v2")
+
+        with pytest.raises(ValidationError):
+            ConversionRequest(url="https://example.com/recipe", language="en", model="haiku_sonet")
