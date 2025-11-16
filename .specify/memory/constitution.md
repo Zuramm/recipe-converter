@@ -1,11 +1,11 @@
 <!--
 Sync Impact Report:
-Version change: N/A → 1.0.0 (initial constitution)
-Modified principles: N/A (new)
-Added sections: Core Principles (5), Technical Constraints, Decision Framework, Non-Goals, Governance
+Version change: 1.0.0 → 1.1.0 (new principle added)
+Modified principles: N/A
+Added sections: Core Principles VI. Commit Often
 Removed sections: N/A
 Templates requiring updates:
-  ✅ plan-template.md - Constitution Check section references will align with new principles
+  ✅ plan-template.md - Constitution Check section updated with new principle
   ✅ spec-template.md - No direct constitution references, compatible
   ✅ tasks-template.md - No direct constitution references, compatible
 Follow-up TODOs: None
@@ -44,6 +44,12 @@ Every operation must be loggable and debuggable. All API calls, validation steps
 Use TypeScript type hints and Zod schemas to catch errors early. All API responses, request bodies, and internal data structures must have explicit types. Validation schemas must be defined with Zod and used for runtime validation.
 
 **Rationale**: Type safety prevents runtime errors and enables better IDE support. For a project leveraging AI code generation, strong types help ensure correctness.
+
+### VI. Commit Often
+
+Commit changes frequently with clear, descriptive messages. Prefer small, focused commits over large monolithic changes. Each commit should represent a logical unit of work that can be understood and potentially reverted independently. Commit after completing each task or logical group of related changes.
+
+**Rationale**: Frequent commits create a clear history, enable easier debugging through git bisect, allow independent review of changes, and reduce the risk of losing work. Small commits are easier to understand, test, and revert if needed.
 
 ## Technical Constraints
 
@@ -119,4 +125,4 @@ This constitution supersedes all other development practices and guidelines. All
 -   Reference this constitution when making architectural decisions
 -   When in doubt, choose the simpler option that still meets functional requirements
 
-**Version**: 1.0.0 | **Ratified**: 2025-01-27 | **Last Amended**: 2025-01-27
+**Version**: 1.1.0 | **Ratified**: 2025-01-27 | **Last Amended**: 2025-11-16

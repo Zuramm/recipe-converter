@@ -38,6 +38,7 @@ Verify compliance with Recipe Converter API Constitution principles:
 -   **Fail Fast**: Can we validate quickly? Is iteration plan realistic?
 -   **Observable**: Are all operations loggable? Is debugging plan clear?
 -   **Type Safety**: Are TypeScript types and Zod schemas planned for all data structures?
+-   **Commit Often**: Is the implementation plan structured for frequent, small commits? Are tasks sized for logical commit boundaries?
 -   **Technical Constraints**: Budget <$5/month? Serverless only? Single-user scale sufficient?
 -   **Decision Framework**: Does solution meet all 5 priority criteria?
 -   **Non-Goals**: Are we avoiding out-of-scope features (multi-tenancy, HA, complex retries, etc.)?
