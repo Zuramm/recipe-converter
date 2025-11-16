@@ -89,20 +89,53 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         # Extract IP address for rate limiting
         ip_address = _extract_ip_address(event)
 
-        # Check rate limit
+        # Parse request body to get model for rate limiting
+        # We need the model before rate limiting, but handle errors gracefully
+        model = "sonet"  # Default for backward compatibility
+        if event.get("body") is not None:
+            try:
+                if isinstance(event.get("body"), str):
+                    body = json.loads(event["body"])
+                else:
+                    body = event.get("body", {})
+                # Extract model if provided, default to sonet
+                model = body.get("model", "sonet")
+                # Normalize model (lowercase)
+                if model:
+                    model = model.lower()
+                    if model not in ["haiku", "sonet"]:
+                        model = "sonet"  # Fallback to default if invalid
+            except (json.JSONDecodeError, AttributeError):
+                # If body parsing fails, use default model
+                pass
+
+        # Check rate limit with model
         rate_limiter = get_rate_limiter()
-        if not rate_limiter.is_allowed(ip_address):
+        if not rate_limiter.is_allowed(ip_address, model=model):
+            remaining_budget = rate_limiter.get_remaining_budget(ip_address)
             logger.warning(
                 "Rate limit exceeded",
-                extra={"request_id": request_id, "ip_address": ip_address},
+                extra={
+                    "request_id": request_id,
+                    "ip_address": ip_address,
+                    "model": model,
+                    "remaining_budget": remaining_budget,
+                },
             )
             error_response = ErrorResponse(
                 error={
                     "code": "RATE_LIMIT_EXCEEDED",
                     "message": "Too many requests. Please try again later.",
-                    "details": None,
+                    "details": {
+                        "model": model,
+                        "remaining_budget": remaining_budget,
+                        "budget": 10.0,
+                    },
                 }
             )
+            # Add rate limit headers
+            headers["X-RateLimit-Limit"] = "10.0"
+            headers["X-RateLimit-Remaining"] = str(max(0.0, remaining_budget))
             return {
                 "statusCode": 429,
                 "headers": headers,
@@ -139,6 +172,7 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 "request_id": request_id,
                 "url": body.get("url"),
                 "language": body.get("language"),
+                "model": body.get("model", "sonet"),  # Log model selection
             },
         )
 
@@ -183,6 +217,11 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         # Invoke processor Lambda asynchronously (only for new jobs)
         if job.status.value == "pending":
             _invoke_processor_lambda(job.jobId)
+
+        # Add rate limit headers to successful response
+        remaining_budget = rate_limiter.get_remaining_budget(ip_address)
+        headers["X-RateLimit-Limit"] = "10.0"
+        headers["X-RateLimit-Remaining"] = str(max(0.0, remaining_budget))
 
         # Return job submission response
         response = JobSubmissionResponse(
@@ -326,6 +365,7 @@ def get_job_status(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             "createdAt": job.createdAt,
             "updatedAt": job.updatedAt,
             "completedAt": job.completedAt,
+            "model": job.request.model,  # Include model used for conversion
         }
 
         # Add result if completed

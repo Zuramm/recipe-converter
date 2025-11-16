@@ -1,0 +1,438 @@
+openapi: 3.0.3
+info:
+  title: Recipe Converter API - Model Selection with Weighted Rate Limiting
+  description: |
+    Extended API endpoints that support model selection (haiku or sonet) and weighted rate limiting.
+    The system applies different rate limit weights based on the selected model, allowing more
+    efficient resource allocation. Haiku requests consume less of the rate limit budget than
+    sonet requests.
+  version: 2.1.0
+  contact:
+    name: Recipe Converter API
+
+servers:
+  - url: https://api.example.com
+    description: Production server (replace with actual deployment URL)
+  - url: http://localhost:3000
+    description: Local development server
+
+paths:
+  /convert:
+    post:
+      summary: Submit async recipe conversion request with model selection
+      description: |
+        Accepts a recipe URL, unique identifier, target language, and optional model selection,
+        then immediately returns a job ID without waiting for conversion to complete. The conversion
+        is processed asynchronously in the background using the selected AI model (haiku or sonet).
+        Use the job ID to poll the status endpoint for completion and retrieve results.
+        
+        Model selection affects rate limiting: haiku requests consume 1.0 point, sonet requests
+        consume 2.0 points. The rate limit budget is 10.0 points per minute per IP address.
+        
+        If a matching job (same URL, ID, and language) already exists and is still valid
+        (in progress or completed within the last 24 hours), the existing job ID is returned
+        instead of creating a duplicate job.
+      operationId: submitConversionJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversionRequest'
+            examples:
+              basic:
+                summary: Basic conversion request (defaults to sonet)
+                value:
+                  url: https://example.com/recipes/chocolate-cake
+                  id: recipe-123
+                  language: en
+              withHaiku:
+                summary: Conversion request with haiku model
+                value:
+                  url: https://example.com/recipes/chocolate-cake
+                  id: recipe-123
+                  language: en
+                  model: haiku
+              withSonet:
+                summary: Conversion request with sonet model (explicit)
+                value:
+                  url: https://example.com/recipes/chocolate-cake
+                  id: recipe-123
+                  language: en
+                  model: sonet
+      responses:
+        '200':
+          description: Job submitted successfully - returns job ID
+          headers:
+            X-Poll-Interval:
+              description: Recommended polling interval in seconds
+              schema:
+                type: integer
+                example: 3
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobSubmissionResponse'
+        '400':
+          description: Bad request - invalid input parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidModel:
+                  summary: Invalid model parameter
+                  value:
+                    error:
+                      code: INVALID_REQUEST
+                      message: Invalid request format: model must be 'haiku' or 'sonet'
+                      details:
+                        field: model
+                        provided: invalid-model
+                        validValues: [haiku, sonet]
+                invalidLanguage:
+                  summary: Invalid language parameter
+                  value:
+                    error:
+                      code: INVALID_LANGUAGE
+                      message: Language 'xyz' is not supported. Supported languages: en, de, fr, es, it
+                      details:
+                        provided: xyz
+                        supported: [en, de, fr, es, it]
+        '429':
+          description: Rate limit exceeded
+          headers:
+            X-RateLimit-Limit:
+              description: Rate limit budget (points per minute)
+              schema:
+                type: number
+                example: 10.0
+            X-RateLimit-Remaining:
+              description: Remaining budget in current window
+              schema:
+                type: number
+                example: 2.0
+            Retry-After:
+              description: Seconds until rate limit window resets
+              schema:
+                type: integer
+                example: 45
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                rateLimitExceeded:
+                  summary: Rate limit exceeded
+                  value:
+                    error:
+                      code: RATE_LIMIT_EXCEEDED
+                      message: Too many requests. Please try again later.
+                      details:
+                        budget: 10.0
+                        consumed: 10.0
+                        requestedWeight: 2.0
+                        remaining: 0.0
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /status/{jobId}:
+    get:
+      summary: Get job status
+      description: |
+        Retrieve the current status of a conversion job. Returns the job status, creation time,
+        and result (if completed) or error (if failed). The result includes the converted recipe
+        with the model used for conversion.
+      operationId: getJobStatus
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Unique job identifier (UUID)
+          schema:
+            type: string
+            format: uuid
+            example: 550e8400-e29b-41d4-a716-446655440000
+      responses:
+        '200':
+          description: Job status retrieved successfully
+          headers:
+            X-Poll-Interval:
+              description: Recommended polling interval in seconds (only for pending/processing status)
+              schema:
+                type: integer
+                example: 3
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobStatusResponse'
+        '404':
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    ConversionRequest:
+      type: object
+      required:
+        - url
+        - id
+        - language
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Recipe URL to extract and convert
+          example: https://example.com/recipes/chocolate-cake
+        id:
+          type: string
+          description: Unique identifier for the recipe
+          minLength: 1
+          maxLength: 200
+          pattern: '^[a-zA-Z0-9_-]+$'
+          example: recipe-123
+        language:
+          type: string
+          description: Target language code (ISO 639-1)
+          pattern: '^[a-z]{2}$'
+          example: en
+          enum: [en, de, fr, es, it, pt, nl, pl, ru, ja, ko, zh]
+        model:
+          type: string
+          description: |
+            AI model to use for conversion. Optional - defaults to 'sonet' if not provided.
+            'haiku' is faster and less resource-intensive (consumes 1.0 rate limit point).
+            'sonet' provides higher quality (consumes 2.0 rate limit points).
+          enum: [haiku, sonet]
+          example: haiku
+      additionalProperties: false
+
+    JobSubmissionResponse:
+      type: object
+      required:
+        - jobId
+        - status
+        - message
+      properties:
+        jobId:
+          type: string
+          format: uuid
+          description: Unique job identifier
+          example: 550e8400-e29b-41d4-a716-446655440000
+        status:
+          type: string
+          enum: [pending, processing, completed, failed]
+          description: Current job status
+          example: pending
+        message:
+          type: string
+          description: Human-readable status message
+          example: Job submitted successfully. Poll /status/{jobId} to check progress.
+      additionalProperties: false
+
+    JobStatusResponse:
+      type: object
+      required:
+        - jobId
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        jobId:
+          type: string
+          format: uuid
+          description: Unique job identifier
+        status:
+          type: string
+          enum: [pending, processing, completed, failed]
+          description: Current job status
+        createdAt:
+          type: string
+          format: date-time
+          description: Job creation timestamp
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last update timestamp
+        completedAt:
+          type: string
+          format: date-time
+          description: Job completion timestamp (only for completed/failed status)
+        model:
+          type: string
+          enum: [haiku, sonet]
+          description: AI model used for conversion (if available)
+        result:
+          type: object
+          description: Conversion result (only for completed status)
+          properties:
+            recipe:
+              $ref: '#/components/schemas/Recipe'
+        error:
+          type: object
+          description: Error details (only for failed status)
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+      additionalProperties: false
+
+    Recipe:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - preparationDuration
+        - cookingDuration
+        - sourceUrl
+        - steps
+        - ingredients
+      properties:
+        id:
+          type: string
+          description: Unique identifier for the recipe
+        name:
+          type: string
+          description: The name of the recipe
+        description:
+          type: string
+          description: A brief description of the recipe
+        preparationDuration:
+          type: string
+          format: duration
+          description: Active working time in ISO 8601 duration format (e.g., 'PT10M')
+        cookingDuration:
+          type: string
+          format: duration
+          description: Total cooking time including preparation in ISO 8601 duration format
+        sourceName:
+          type: string
+          description: Name of the source (if available)
+        sourceUrl:
+          type: string
+          format: uri
+          description: The provided source URL for the recipe
+        ingredients:
+          type: array
+          description: Consolidated list of all unique ingredients used in the recipe
+          items:
+            $ref: '#/components/schemas/Ingredient'
+        steps:
+          type: array
+          description: Array of step objects outlining the process
+          items:
+            $ref: '#/components/schemas/Step'
+      additionalProperties: false
+
+    Ingredient:
+      type: object
+      required:
+        - name
+        - amount
+      properties:
+        name:
+          type: string
+          description: Name of the ingredient
+        amount:
+          oneOf:
+            - type: 'null'
+              description: Represents 'to taste' or unspecified amount
+            - type: object
+              required:
+                - value
+                - unit
+              properties:
+                value:
+                  type: number
+                  description: The numerical quantity of the ingredient
+                unit:
+                  type: string
+                  enum: [Piece, Gram, Liter]
+                  description: The unit of measure (Piece, Gram, or Liter only)
+              additionalProperties: false
+      additionalProperties: false
+
+    Step:
+      type: object
+      required:
+        - title
+        - note
+        - ingredients
+        - utensils
+        - requires
+      properties:
+        title:
+          type: string
+          description: Operation name (Cut, Wash, Add, Mix, Cook, etc.) in the target language
+        note:
+          type: string
+          description: Additional details like duration, technique, or important tips in the target language
+        ingredients:
+          type: array
+          description: Array of ingredient objects used in this specific step
+          items:
+            $ref: '#/components/schemas/Ingredient'
+        utensils:
+          type: array
+          description: Array of tools/equipment needed for this step
+          items:
+            type: string
+        requires:
+          type: array
+          description: Array of 0-based step indices that must be completed before this step
+          items:
+            type: integer
+            minimum: 0
+      additionalProperties: false
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Error code
+              enum:
+                - INVALID_LANGUAGE
+                - INVALID_REQUEST
+                - INVALID_MODEL
+                - URL_EXTRACTION_FAILED
+                - LLM_API_ERROR
+                - VALIDATION_FAILED
+                - MAX_RETRIES_EXCEEDED
+                - RATE_LIMIT_EXCEEDED
+                - JOB_NOT_FOUND
+            message:
+              type: string
+              description: Human-readable error message
+            details:
+              type: object
+              description: Additional error context
+              additionalProperties: true
+          additionalProperties: false
+      additionalProperties: false
+

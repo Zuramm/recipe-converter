@@ -47,3 +47,30 @@ def is_language_supported(language: str) -> bool:
     """
     supported = get_supported_languages()
     return language.lower() in supported
+
+
+# Model identifier mapping: user-friendly names to Anthropic API identifiers
+MODEL_IDENTIFIERS = {
+    "haiku": "claude-3-5-haiku-20241022",
+    "sonet": "claude-sonnet-4-20250514",
+}
+
+
+def get_model_identifier(user_model: str) -> str:
+    """
+    Get Anthropic API model identifier from user-friendly model name.
+
+    Args:
+        user_model: User-friendly model name ("haiku" or "sonet")
+
+    Returns:
+        Full Anthropic API model identifier
+
+    Raises:
+        ValueError: If user_model is not a valid model name
+    """
+    if user_model not in MODEL_IDENTIFIERS:
+        raise ValueError(
+            f"Invalid model '{user_model}'. Valid models: {list(MODEL_IDENTIFIERS.keys())}"
+        )
+    return MODEL_IDENTIFIERS[user_model]

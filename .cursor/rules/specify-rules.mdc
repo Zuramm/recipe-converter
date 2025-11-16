@@ -5,6 +5,8 @@ Auto-generated from all feature plans. Last updated: 2025-11-12
 ## Active Technologies
 - AWS DynamoDB - NoSQL database for job status and results persistence. Chosen for: (002-async-request-handling)
 - N/A (stateless service, no persistent storage required) (003-images-model-selection)
+- Python 3.11 + Pydantic 2.0+, Anthropic SDK, boto3, pytes (004-model-rate-limit)
+- AWS DynamoDB (for job tracking), in-memory rate limiting (004-model-rate-limit)
 
 - Python 3.11+ (001-recipe-converter-api)
 
@@ -24,10 +26,10 @@ cd src [ONLY COMMANDS FOR ACTIVE TECHNOLOGIES][ONLY COMMANDS FOR ACTIVE TECHNOLO
 Python 3.11+: Follow standard conventions
 
 ## Recent Changes
+- 004-model-rate-limit: Added Python 3.11 + Pydantic 2.0+, Anthropic SDK, boto3, pytes
 - 003-images-model-selection: Added Python 3.11+
 - 002-async-request-handling: Added Python 3.11
 
-- 001-recipe-converter-api: Added Python 3.11+
 
 <!-- MANUAL ADDITIONS START -->
 <!-- MANUAL ADDITIONS END -->

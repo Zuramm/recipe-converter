@@ -154,6 +154,7 @@ def convert_recipe(
                     recipe_text=recipe_text,
                     url=str(request.url),
                     language=request.language,
+                    model=request.model,
                     image_urls=image_urls,
                 )
                 # Store initial assistant response for conversation history
@@ -170,6 +171,7 @@ def convert_recipe(
                     recipe_text=recipe_text,
                     url=str(request.url),
                     language=request.language,
+                    model=request.model,
                     conversation_history=conversation_history,
                     validation_errors=validation_feedback,
                     image_urls=image_urls,

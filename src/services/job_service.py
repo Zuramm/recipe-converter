@@ -39,6 +39,7 @@ def _job_to_dynamodb_item(job: ConversionJob) -> dict:
             "M": {
                 "url": {"S": str(job.request.url)},
                 "language": {"S": job.request.language},
+                "model": {"S": job.request.model},
             }
         },
         "ttl": {"N": str(job.ttl)},
@@ -101,9 +102,12 @@ def _dynamodb_item_to_job(item: dict) -> ConversionJob:
 
     # Parse request
     request_map = get_map("request")
+    # Model field may not exist in old records (backward compatibility)
+    model = request_map.get("model", {}).get("S", "sonet")
     request = ConversionRequest(
         url=request_map["url"]["S"],
         language=request_map["language"]["S"],
+        model=model,
     )
 
     # Parse result
