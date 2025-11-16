@@ -52,10 +52,10 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T005 [P] [US1] Unit test for model parameter validation in tests/unit/test_request.py
-- [ ] T006 [P] [US1] Unit test for model mapping in tests/unit/test_model_selection.py
-- [ ] T007 [P] [US1] Unit test for Claude client model selection in tests/unit/test_claude_client.py
-- [ ] T008 [P] [US1] Integration test for model parameter in conversion request in tests/integration/test_api.py
+- [x] T005 [P] [US1] Unit test for model parameter validation in tests/unit/test_request.py
+- [x] T006 [P] [US1] Unit test for model mapping in tests/unit/test_model_selection.py
+- [x] T007 [P] [US1] Unit test for Claude client model selection in tests/unit/test_claude_client.py
+- [x] T008 [P] [US1] Integration test for model parameter in conversion request in tests/integration/test_api.py
 
 ### Implementation for User Story 1
 

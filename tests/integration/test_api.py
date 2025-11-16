@@ -324,6 +324,175 @@ class TestConvertEndpoint:
         # Should be a valid UUID format
         assert len(request_id.split("-")) == 5
 
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_job_submission_with_haiku_model(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test job submission with haiku model parameter."""
+        from datetime import datetime, timezone
+
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en", model="haiku")
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
+
+        # Create request with haiku model
+        event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "language": "en",
+                "model": "haiku",
+            }
+        )
+
+        # Call handler
+        response = convert(event, None)
+
+        # Assertions
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+        assert "jobId" in body
+        # Verify job was created with haiku model
+        assert mock_create_job.called
+        call_args = mock_create_job.call_args
+        created_job = call_args[0][0] if call_args[0] else None
+        if created_job:
+            assert created_job.request.model == "haiku"
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_job_submission_with_sonet_model(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test job submission with sonet model parameter."""
+        from datetime import datetime, timezone
+
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en", model="sonet")
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
+
+        # Create request with sonet model
+        event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "language": "en",
+                "model": "sonet",
+            }
+        )
+
+        # Call handler
+        response = convert(event, None)
+
+        # Assertions
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+        assert "jobId" in body
+
+    def test_invalid_model_parameter(self):
+        """Test error response for invalid model parameter."""
+        event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "language": "en",
+                "model": "invalid-model",
+            }
+        )
+
+        response = convert(event, None)
+
+        assert response["statusCode"] == 400
+        body = json.loads(response["body"])
+        assert "error" in body
+        assert body["error"]["code"] == "INVALID_REQUEST"
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_job_submission_without_model_defaults_to_sonet(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test that job submission without model parameter defaults to sonet."""
+        from datetime import datetime, timezone
+
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
+
+        # Create request without model parameter
+        event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "language": "en",
+            }
+        )
+
+        # Call handler
+        response = convert(event, None)
+
+        # Assertions
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+        assert "jobId" in body
+        # Verify job was created with default model (sonet)
+        assert mock_create_job.called
+        call_args = mock_create_job.call_args
+        created_job = call_args[0][0] if call_args[0] else None
+        if created_job:
+            assert created_job.request.model == "sonet"
+
 
 class TestJobStatusEndpoint:
     """Integration tests for GET /status/{jobId} endpoint."""
