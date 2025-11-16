@@ -12,6 +12,16 @@ logger = get_logger(__name__)
 REQUESTS_PER_MINUTE = 10
 WINDOW_SECONDS = 60
 
+# Model weight configuration for weighted rate limiting
+# Each model consumes different amounts of the rate limit budget
+MODEL_WEIGHTS = {
+    "haiku": 1.0,
+    "sonet": 2.0,
+}
+
+# Rate limit budget in points per minute
+RATE_LIMIT_BUDGET = 10.0
+
 
 class RateLimiter:
     """In-memory rate limiter tracking requests per IP address."""
@@ -59,6 +69,23 @@ class RateLimiter:
         # Record this request
         self._request_timestamps[ip_address].append(now)
         return True
+
+    def get_model_weight(self, model: str) -> float:
+        """
+        Get rate limit weight for a model.
+
+        Args:
+            model: Model identifier ("haiku" or "sonet")
+
+        Returns:
+            Weight value for the model
+
+        Raises:
+            ValueError: If model is not recognized
+        """
+        if model not in MODEL_WEIGHTS:
+            raise ValueError(f"Invalid model '{model}'. Valid models: {list(MODEL_WEIGHTS.keys())}")
+        return MODEL_WEIGHTS[model]
 
     def get_remaining_requests(self, ip_address: str) -> int:
         """

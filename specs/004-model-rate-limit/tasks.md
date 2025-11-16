@@ -24,8 +24,8 @@
 
 **Purpose**: Project initialization and configuration
 
-- [ ] T001 [P] Define model identifier mapping constants in src/utils/config.py
-- [ ] T002 [P] Define rate limit weight constants in src/utils/rate_limiter.py
+- [x] T001 [P] Define model identifier mapping constants in src/utils/config.py
+- [x] T002 [P] Define rate limit weight constants in src/utils/rate_limiter.py
 
 ---
 
