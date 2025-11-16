@@ -55,12 +55,33 @@ The server will start on `http://localhost:3000` (or set `PORT` env var to chang
 **Test with curl:**
 
 ```bash
+# Default (sonet model)
 curl -X POST http://localhost:3000/convert \
   -H "Content-Type: application/json" \
   -d '{
     "url": "https://example.com/recipe",
     "id": "recipe-123",
     "language": "en"
+  }'
+
+# Haiku model (faster, lower rate limit consumption)
+curl -X POST http://localhost:3000/convert \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/recipe",
+    "id": "recipe-123",
+    "language": "en",
+    "model": "haiku"
+  }'
+
+# Sonet model (explicit, higher quality)
+curl -X POST http://localhost:3000/convert \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/recipe",
+    "id": "recipe-123",
+    "language": "en",
+    "model": "sonet"
   }'
 ```
 
@@ -69,12 +90,24 @@ curl -X POST http://localhost:3000/convert \
 ```python
 import requests
 
+# Default (sonet model)
 response = requests.post(
     "http://localhost:3000/convert",
     json={
         "url": "https://example.com/recipe",
         "id": "recipe-123",
         "language": "en"
+    }
+)
+
+# With model selection
+response = requests.post(
+    "http://localhost:3000/convert",
+    json={
+        "url": "https://example.com/recipe",
+        "id": "recipe-123",
+        "language": "en",
+        "model": "haiku"  # or "sonet"
     }
 )
 print(response.json())
@@ -709,9 +742,16 @@ Submit a recipe conversion request. Returns a job ID immediately and processes t
 {
     "url": "https://example.com/recipe",
     "id": "recipe-123",
-    "language": "en"
+    "language": "en",
+    "model": "haiku"
 }
 ```
+
+**Model Parameter (Optional):**
+- `"model"`: AI model to use for conversion
+  - `"haiku"`: Faster, cost-effective processing (1.0 rate limit point per request)
+  - `"sonet"`: Higher quality processing (2.0 rate limit points per request)
+  - Default: `"sonet"` (if not specified, maintains backward compatibility)
 
 **Success Response (202 Accepted):**
 
@@ -734,10 +774,14 @@ Submit a recipe conversion request. Returns a job ID immediately and processes t
 }
 ```
 
-**Rate Limiting:**
+**Rate Limiting (Weighted):**
 
--   Maximum 10 requests per IP address per minute
--   Returns `429 Too Many Requests` if limit exceeded
+-   Budget: 10.0 points per IP address per minute
+-   Haiku requests: 1.0 point each (allows up to 10 requests/minute)
+-   Sonet requests: 2.0 points each (allows up to 5 requests/minute)
+-   Mixed requests: Consume budget proportionally (e.g., 4 haiku + 3 sonet = 10.0 points)
+-   Returns `429 Too Many Requests` if budget exceeded
+-   Response headers include `X-RateLimit-Limit` and `X-RateLimit-Remaining`
 
 ### GET /status/{jobId}
 
@@ -1009,7 +1053,8 @@ Jobs are automatically deleted after 24 hours via DynamoDB TTL (Time To Live). T
 ## Error Codes
 
 -   `INVALID_LANGUAGE`: Language not supported
--   `INVALID_REQUEST`: Invalid request format
+-   `INVALID_REQUEST`: Invalid request format (including invalid model parameter)
+-   `RATE_LIMIT_EXCEEDED`: Weighted rate limit budget exceeded
 -   `URL_EXTRACTION_FAILED`: Failed to extract content from URL
 -   `LLM_API_ERROR`: Claude API error
 -   `VALIDATION_FAILED`: Recipe validation failed
