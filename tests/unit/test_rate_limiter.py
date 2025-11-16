@@ -162,58 +162,81 @@ class TestWeightedRateLimiting:
 
     def test_weighted_consumption_calculation(self):
         """Test that weighted consumption is calculated correctly."""
-        # This test will pass once we implement weighted tracking
-        # For now, we're testing the expected behavior
         limiter = RateLimiter()
-        # After implementation:
-        # - 5 haiku requests = 5.0 points
-        # - 2 sonet requests = 4.0 points
-        # - Total = 9.0 points (within 10.0 budget)
-        pass
+        ip_address = "192.168.1.1"
+
+        # Make 5 haiku requests (5.0 points)
+        for i in range(5):
+            assert limiter.is_allowed(ip_address, model="haiku") is True
+
+        # Make 2 sonet requests (4.0 points)
+        for i in range(2):
+            assert limiter.is_allowed(ip_address, model="sonet") is True
+
+        # Total = 9.0 points (within 10.0 budget)
+        # Should still have 1.0 point remaining
+        remaining = limiter.get_remaining_budget(ip_address)
+        assert remaining == 1.0
 
     def test_rate_limit_budget_enforcement_haiku(self):
         """Test that 10 haiku requests (10.0 points) are allowed within budget."""
-        # This test will pass once we implement weighted tracking
-        # Budget is 10.0 points, haiku = 1.0 point each
-        # So 10 haiku requests should be allowed
         limiter = RateLimiter()
         ip_address = "192.168.1.1"
-        # After implementation:
-        # for i in range(10):
-        #     assert limiter.is_allowed(ip_address, model="haiku") is True
-        # assert limiter.is_allowed(ip_address, model="haiku") is False  # 11th should fail
-        pass
+
+        # Budget is 10.0 points, haiku = 1.0 point each
+        # So 10 haiku requests should be allowed
+        for i in range(10):
+            assert limiter.is_allowed(ip_address, model="haiku") is True
+
+        # 11th should fail (over budget)
+        assert limiter.is_allowed(ip_address, model="haiku") is False
 
     def test_rate_limit_budget_enforcement_sonet(self):
         """Test that 5 sonet requests (10.0 points) are allowed within budget."""
-        # This test will pass once we implement weighted tracking
-        # Budget is 10.0 points, sonet = 2.0 points each
-        # So 5 sonet requests should be allowed
         limiter = RateLimiter()
         ip_address = "192.168.1.1"
-        # After implementation:
-        # for i in range(5):
-        #     assert limiter.is_allowed(ip_address, model="sonet") is True
-        # assert limiter.is_allowed(ip_address, model="sonet") is False  # 6th should fail
-        pass
+
+        # Budget is 10.0 points, sonet = 2.0 points each
+        # So 5 sonet requests should be allowed
+        for i in range(5):
+            assert limiter.is_allowed(ip_address, model="sonet") is True
+
+        # 6th should fail (over budget)
+        assert limiter.is_allowed(ip_address, model="sonet") is False
 
     def test_rate_limit_budget_enforcement_mixed(self):
         """Test that mixed requests consume budget correctly."""
-        # This test will pass once we implement weighted tracking
-        # Budget is 10.0 points
-        # 4 haiku (4.0) + 3 sonet (6.0) = 10.0 points (exactly at limit)
         limiter = RateLimiter()
         ip_address = "192.168.1.1"
-        # After implementation:
-        # for i in range(4):
-        #     assert limiter.is_allowed(ip_address, model="haiku") is True
-        # for i in range(3):
-        #     assert limiter.is_allowed(ip_address, model="sonet") is True
-        # assert limiter.is_allowed(ip_address, model="haiku") is False  # Should fail (over budget)
-        pass
+
+        # Budget is 10.0 points
+        # 4 haiku (4.0) + 3 sonet (6.0) = 10.0 points (exactly at limit)
+        for i in range(4):
+            assert limiter.is_allowed(ip_address, model="haiku") is True
+
+        for i in range(3):
+            assert limiter.is_allowed(ip_address, model="sonet") is True
+
+        # Next request should fail (over budget)
+        assert limiter.is_allowed(ip_address, model="haiku") is False
 
     def test_weighted_consumption_with_window_expiration(self):
         """Test that old weighted requests expire correctly."""
-        # This test will pass once we implement weighted tracking
-        # After implementation, test that old requests are removed from consumption
-        pass
+        limiter = RateLimiter()
+        ip_address = "192.168.1.1"
+
+        # Make requests that will expire
+        old_time = time.time() - 70  # 70 seconds ago
+        limiter._request_history[ip_address] = [
+            (old_time, 1.0),
+            (old_time, 2.0),
+            (old_time, 1.0),
+        ]
+
+        # Make a new request (should trigger cleanup)
+        now = time.time()
+        limiter.is_allowed(ip_address, model="haiku")
+
+        # Check that old requests are removed
+        history = limiter._request_history[ip_address]
+        assert all(ts > now - 60 for ts, _ in history)
