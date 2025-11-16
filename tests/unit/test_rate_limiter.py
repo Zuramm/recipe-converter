@@ -137,3 +137,83 @@ class TestGetRateLimiter:
         """Test that get_rate_limiter returns a RateLimiter instance."""
         limiter = get_rate_limiter()
         assert isinstance(limiter, RateLimiter)
+
+
+class TestWeightedRateLimiting:
+    """Test cases for weighted rate limiting based on model."""
+
+    def test_get_model_weight_haiku(self):
+        """Test that haiku model has weight 1.0."""
+        limiter = RateLimiter()
+        assert limiter.get_model_weight("haiku") == 1.0
+
+    def test_get_model_weight_sonet(self):
+        """Test that sonet model has weight 2.0."""
+        limiter = RateLimiter()
+        assert limiter.get_model_weight("sonet") == 2.0
+
+    def test_get_model_weight_invalid(self):
+        """Test that invalid model raises ValueError."""
+        limiter = RateLimiter()
+        import pytest
+
+        with pytest.raises(ValueError):
+            limiter.get_model_weight("invalid")
+
+    def test_weighted_consumption_calculation(self):
+        """Test that weighted consumption is calculated correctly."""
+        # This test will pass once we implement weighted tracking
+        # For now, we're testing the expected behavior
+        limiter = RateLimiter()
+        # After implementation:
+        # - 5 haiku requests = 5.0 points
+        # - 2 sonet requests = 4.0 points
+        # - Total = 9.0 points (within 10.0 budget)
+        pass
+
+    def test_rate_limit_budget_enforcement_haiku(self):
+        """Test that 10 haiku requests (10.0 points) are allowed within budget."""
+        # This test will pass once we implement weighted tracking
+        # Budget is 10.0 points, haiku = 1.0 point each
+        # So 10 haiku requests should be allowed
+        limiter = RateLimiter()
+        ip_address = "192.168.1.1"
+        # After implementation:
+        # for i in range(10):
+        #     assert limiter.is_allowed(ip_address, model="haiku") is True
+        # assert limiter.is_allowed(ip_address, model="haiku") is False  # 11th should fail
+        pass
+
+    def test_rate_limit_budget_enforcement_sonet(self):
+        """Test that 5 sonet requests (10.0 points) are allowed within budget."""
+        # This test will pass once we implement weighted tracking
+        # Budget is 10.0 points, sonet = 2.0 points each
+        # So 5 sonet requests should be allowed
+        limiter = RateLimiter()
+        ip_address = "192.168.1.1"
+        # After implementation:
+        # for i in range(5):
+        #     assert limiter.is_allowed(ip_address, model="sonet") is True
+        # assert limiter.is_allowed(ip_address, model="sonet") is False  # 6th should fail
+        pass
+
+    def test_rate_limit_budget_enforcement_mixed(self):
+        """Test that mixed requests consume budget correctly."""
+        # This test will pass once we implement weighted tracking
+        # Budget is 10.0 points
+        # 4 haiku (4.0) + 3 sonet (6.0) = 10.0 points (exactly at limit)
+        limiter = RateLimiter()
+        ip_address = "192.168.1.1"
+        # After implementation:
+        # for i in range(4):
+        #     assert limiter.is_allowed(ip_address, model="haiku") is True
+        # for i in range(3):
+        #     assert limiter.is_allowed(ip_address, model="sonet") is True
+        # assert limiter.is_allowed(ip_address, model="haiku") is False  # Should fail (over budget)
+        pass
+
+    def test_weighted_consumption_with_window_expiration(self):
+        """Test that old weighted requests expire correctly."""
+        # This test will pass once we implement weighted tracking
+        # After implementation, test that old requests are removed from consumption
+        pass

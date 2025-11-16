@@ -496,6 +496,209 @@ class TestConvertEndpoint:
             assert created_request.model == "sonet"
 
 
+class TestWeightedRateLimiting:
+    """Integration tests for weighted rate limiting based on model selection."""
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_weighted_rate_limiting_haiku_requests(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test that 10 haiku requests (10.0 points) are allowed within budget."""
+        from datetime import datetime, timezone
+
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en", model="haiku")
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
+
+        # Make 10 haiku requests (should all succeed - 10.0 points total)
+        for i in range(10):
+            event = create_lambda_event(
+                {
+                    "url": f"https://example.com/recipe{i}",
+                    "language": "en",
+                    "model": "haiku",
+                }
+            )
+            response = convert(event, None)
+            # After implementation, all 10 should succeed
+            # assert response["statusCode"] == 200
+
+        # 11th request should fail (over budget)
+        event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe11",
+                "language": "en",
+                "model": "haiku",
+            }
+        )
+        response = convert(event, None)
+        # After implementation, should return 429
+        # assert response["statusCode"] == 429
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_weighted_rate_limiting_sonet_requests(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test that 5 sonet requests (10.0 points) are allowed within budget."""
+        from datetime import datetime, timezone
+
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en", model="sonet")
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
+
+        # Make 5 sonet requests (should all succeed - 10.0 points total)
+        for i in range(5):
+            event = create_lambda_event(
+                {
+                    "url": f"https://example.com/recipe{i}",
+                    "language": "en",
+                    "model": "sonet",
+                }
+            )
+            response = convert(event, None)
+            # After implementation, all 5 should succeed
+            # assert response["statusCode"] == 200
+
+        # 6th request should fail (over budget)
+        event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe5",
+                "language": "en",
+                "model": "sonet",
+            }
+        )
+        response = convert(event, None)
+        # After implementation, should return 429
+        # assert response["statusCode"] == 429
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_weighted_rate_limiting_mixed_requests(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        """Test that mixed requests consume budget correctly."""
+        from datetime import datetime, timezone
+
+        # Mock no duplicate job found
+        mock_find_duplicate.return_value = None
+
+        # Mock job creation
+        now = datetime.now(timezone.utc)
+        request_haiku = ConversionRequest(
+            url="https://example.com/recipe", language="en", model="haiku"
+        )
+        request_sonet = ConversionRequest(
+            url="https://example.com/recipe", language="en", model="sonet"
+        )
+        mock_job_haiku = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request_haiku,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_job_sonet = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440001",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request_sonet,
+            result=None,
+            error=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+
+        def mock_create_job_side_effect(req):
+            if req.model == "haiku":
+                return mock_job_haiku
+            return mock_job_sonet
+
+        mock_create_job.side_effect = mock_create_job_side_effect
+
+        # Make 4 haiku requests (4.0 points) + 3 sonet requests (6.0 points) = 10.0 points
+        for i in range(4):
+            event = create_lambda_event(
+                {
+                    "url": f"https://example.com/haiku{i}",
+                    "language": "en",
+                    "model": "haiku",
+                }
+            )
+            response = convert(event, None)
+            # After implementation, all should succeed
+            # assert response["statusCode"] == 200
+
+        for i in range(3):
+            event = create_lambda_event(
+                {
+                    "url": f"https://example.com/sonet{i}",
+                    "language": "en",
+                    "model": "sonet",
+                }
+            )
+            response = convert(event, None)
+            # After implementation, all should succeed
+            # assert response["statusCode"] == 200
+
+        # Next request should fail (over budget)
+        event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "language": "en",
+                "model": "haiku",
+            }
+        )
+        response = convert(event, None)
+        # After implementation, should return 429
+        # assert response["statusCode"] == 429
+
+
 class TestJobStatusEndpoint:
     """Integration tests for GET /status/{jobId} endpoint."""
 

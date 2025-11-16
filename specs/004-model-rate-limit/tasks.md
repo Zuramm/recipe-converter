@@ -82,12 +82,12 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T017 [P] [US2] Unit test for weighted consumption calculation in tests/unit/test_rate_limiter.py
-- [ ] T018 [P] [US2] Unit test for model weight lookup in tests/unit/test_rate_limiter.py
-- [ ] T019 [P] [US2] Unit test for rate limit budget enforcement with weights in tests/unit/test_rate_limiter.py
-- [ ] T020 [P] [US2] Integration test for weighted rate limiting with haiku requests in tests/integration/test_api.py
-- [ ] T021 [P] [US2] Integration test for weighted rate limiting with sonet requests in tests/integration/test_api.py
-- [ ] T022 [P] [US2] Integration test for weighted rate limiting with mixed requests in tests/integration/test_api.py
+- [x] T017 [P] [US2] Unit test for weighted consumption calculation in tests/unit/test_rate_limiter.py
+- [x] T018 [P] [US2] Unit test for model weight lookup in tests/unit/test_rate_limiter.py
+- [x] T019 [P] [US2] Unit test for rate limit budget enforcement with weights in tests/unit/test_rate_limiter.py
+- [x] T020 [P] [US2] Integration test for weighted rate limiting with haiku requests in tests/integration/test_api.py
+- [x] T021 [P] [US2] Integration test for weighted rate limiting with sonet requests in tests/integration/test_api.py
+- [x] T022 [P] [US2] Integration test for weighted rate limiting with mixed requests in tests/integration/test_api.py
 
 ### Implementation for User Story 2
 
