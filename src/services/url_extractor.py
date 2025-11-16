@@ -1,5 +1,6 @@
 """URL extraction service using requests + beautifulsoup4 + readability-lxml."""
 
+import re
 import requests
 from bs4 import BeautifulSoup
 from readability import Document
@@ -69,18 +70,6 @@ def extract_recipe_content(
             response.encoding = "utf-8"
             html_content = response.content.decode("utf-8", errors="replace")
 
-        # Check content length before processing
-        if len(html_content) > max_length:
-            logger.warning(
-                "HTML content is very long, truncating",
-                extra={
-                    "url": url,
-                    "length": len(html_content),
-                    "max_length": max_length,
-                },
-            )
-            html_content = html_content[:max_length]
-
         # Use readability to extract main content
         doc = Document(html_content)
         readable_html = doc.summary()
@@ -92,7 +81,8 @@ def extract_recipe_content(
         # Validate content length (edge case: extremely short content)
         if not text_content or len(text_content.strip()) < 50:
             raise URLExtractionError(
-                "Extracted content is too short or empty (minimum 50 characters required)"
+                "Extracted content is too short or empty (minimum 50 characters required): "
+                + text_content
             )
 
         # Edge case: extremely long content (warn but allow)
@@ -142,32 +132,138 @@ def extract_recipe_content(
         raise URLExtractionError(f"Unexpected error during URL extraction: {str(e)}")
 
 
+def _is_icon_or_navigation_image(url: str) -> bool:
+    """
+    Check if an image URL is likely an icon or navigation element.
+
+    Args:
+        url: Image URL to check
+
+    Returns:
+        True if URL appears to be an icon/navigation image, False otherwise
+    """
+    url_lower = url.lower()
+
+    # Common icon/navigation patterns in URL paths
+    icon_patterns = [
+        r"/icon[s]?/",
+        r"/icons/",
+        r"/category/",
+        r"/nav/",
+        r"/navigation/",
+        r"/logo[s]?/",
+        r"/button[s]?/",
+        r"/badge[s]?/",
+        r"/avatar[s]?/",
+        r"/thumbnail[s]?/",
+        r"/thumb[s]?/",
+        r"/social/",
+        r"/share/",
+        r"/widget/",
+        r"/sprite/",
+        r"/sprites/",
+        r"icon\.(jpg|png|gif|svg|webp)",
+        r"logo\.(jpg|png|gif|svg|webp)",
+        r"button\.(jpg|png|gif|svg|webp)",
+        r"badge\.(jpg|png|gif|svg|webp)",
+        r"avatar\.(jpg|png|gif|svg|webp)",
+        r"thumbnail\.(jpg|png|gif|svg|webp)",
+        r"thumb\.(jpg|png|gif|svg|webp)",
+    ]
+
+    # Check for icon patterns
+    for pattern in icon_patterns:
+        if re.search(pattern, url_lower):
+            return True
+
+    # Check for small thumbnail dimensions in URL (e.g., 150x100, 100x100)
+    # Only filter if dimensions are very small (< 100x100) or appear in thumbnail-specific paths
+    # This avoids false positives from dimensions in filenames (e.g., "image_16x91.jpg")
+    thumbnail_path_patterns = [
+        r"/thumb[s]?/.*?[-_](\d{1,3})x(\d{1,3})",
+        r"/thumbnail[s]?/.*?[-_](\d{1,3})x(\d{1,3})",
+        r"/cache/.*?[-_](\d{1,3})x(\d{1,3})",
+        r"/resized/.*?[-_](\d{1,3})x(\d{1,3})",
+    ]
+    for pattern in thumbnail_path_patterns:
+        match = re.search(pattern, url_lower)
+        if match:
+            width = int(match.group(1))
+            height = int(match.group(2))
+            # Filter thumbnails in thumbnail-specific paths
+            if width <= 200 and height <= 200:
+                return True
+
+    # For other patterns, only filter very small square dimensions (< 50x50) to avoid false positives
+    # This catches true icons (16x16, 32x32, 48x48) but avoids filtering dimensions in filenames
+    general_thumbnail_patterns = [
+        r"[-_](\d{1,2})x(\d{1,2})[-_]",  # Very small dimensions with separators (e.g., _16x16_)
+        r"[-_](\d{1,2})x(\d{1,2})\.(jpg|png|gif|webp)",  # Very small dimensions before extension
+    ]
+    for pattern in general_thumbnail_patterns:
+        match = re.search(pattern, url_lower)
+        if match:
+            width = int(match.group(1))
+            height = int(match.group(2))
+            # Only filter very small dimensions (< 50x50) to catch icons but avoid false positives
+            # This filters icons like 16x16, 32x32, 48x48 but not dimensions in filenames like 16x91
+            if width < 50 and height < 50:
+                return True
+
+    # Check for common icon file names
+    icon_filenames = [
+        "favicon",
+        "apple-touch-icon",
+        "icon-",
+        "logo-",
+        "nav-",
+        "menu-",
+        "button-",
+        "arrow-",
+        "chevron-",
+        "close-",
+        "search-",
+        "cart-",
+        "user-",
+        "account-",
+    ]
+    for icon_name in icon_filenames:
+        if icon_name in url_lower:
+            return True
+
+    return False
+
+
 def extract_image_urls(html_content: str, source_url: str) -> List[str]:
     """
-    Extract image URLs from HTML content.
+    Extract image URLs from HTML content using multiple methods.
 
-    Extracts all <img> tags from HTML, collects URLs from src and srcset attributes,
-    normalizes relative URLs to absolute, validates URL format, and deduplicates.
+    Extracts image URLs from:
+    - <img> tags (src and srcset attributes)
+    - Regex pattern matching for image URLs in HTML (data attributes, CSS, etc.)
+    - Filters out icons and navigation images before returning
 
     Args:
         html_content: HTML content from webpage
         source_url: Source URL for relative URL conversion
 
     Returns:
-        List of normalized, validated, unique image URLs
+        List of normalized, validated, unique image URLs (icons/navigation filtered out)
     """
     try:
-        soup = BeautifulSoup(html_content, "html.parser")
-        image_urls = []
+        image_urls = []  # Use list to preserve order
+        seen = set()  # Use set to track duplicates
 
-        # Extract from img tags
+        # Method 1: Extract from <img> tags
+        soup = BeautifulSoup(html_content, "html.parser")
         for img in soup.find_all("img"):
             # Get src attribute
             if img.get("src"):
                 url = img["src"]
-                # Normalize relative URLs
                 absolute_url = urljoin(source_url, url)
-                image_urls.append(absolute_url)
+                if absolute_url not in seen:
+                    image_urls.append(absolute_url)
+                    seen.add(absolute_url)
 
             # Parse srcset attribute
             if img.get("srcset"):
@@ -178,18 +274,70 @@ def extract_image_urls(html_content: str, source_url: str) -> List[str]:
                         # Get URL before descriptor (e.g., "url1 1x" -> "url1")
                         url = entry.split()[0]
                         absolute_url = urljoin(source_url, url)
-                        image_urls.append(absolute_url)
+                        if absolute_url not in seen:
+                            image_urls.append(absolute_url)
+                            seen.add(absolute_url)
 
-        # Validate and deduplicate
+            # Check data attributes (data-src, data-lazy-src, etc.)
+            for attr in img.attrs:
+                if attr.startswith("data-") and ("src" in attr.lower() or "image" in attr.lower()):
+                    url = img.get(attr)
+                    if url:
+                        absolute_url = urljoin(source_url, url)
+                        if absolute_url not in seen:
+                            image_urls.append(absolute_url)
+                            seen.add(absolute_url)
+
+        # Method 2: Regex pattern matching for image URLs in HTML
+        # Pattern matches common image file extensions in URLs
+        image_url_pattern = re.compile(
+            r'https?://[^\s<>"\'{}|\\^`\[\]]+\.(jpg|jpeg|png|gif|webp|svg|bmp|ico)(?:\?[^\s<>"\'{}|\\^`\[\]]*)?',
+            re.IGNORECASE,
+        )
+        # Extract full URLs from matches
+        for match in image_url_pattern.finditer(html_content):
+            url = match.group(0)
+            absolute_url = urljoin(source_url, url)
+            if absolute_url not in seen:
+                image_urls.append(absolute_url)
+                seen.add(absolute_url)
+
+        # Also look for relative URLs with image extensions
+        relative_image_pattern = re.compile(
+            r'(?:src|href|data-src|data-lazy-src|data-image)=["\']([^"\']+\.(jpg|jpeg|png|gif|webp|svg|bmp|ico)(?:\?[^"\']*)?)["\']',
+            re.IGNORECASE,
+        )
+        for match in relative_image_pattern.finditer(html_content):
+            url = match.group(1)
+            if not url.startswith(("http://", "https://", "//", "data:", "javascript:")):
+                absolute_url = urljoin(source_url, url)
+                if absolute_url not in seen:
+                    image_urls.append(absolute_url)
+                    seen.add(absolute_url)
+
+        # Validate, filter icons/navigation, and deduplicate
         validated_urls = []
-        seen = set()
+        validated_seen = set()  # Separate set for final validation step
+        filtered_count = 0
+
         for url in image_urls:
             try:
                 # Validate URL format using Pydantic HttpUrl
                 HttpUrl(url)
-                if url not in seen:
+
+                # Filter out icons and navigation images
+                if _is_icon_or_navigation_image(url):
+                    filtered_count += 1
+                    logger.debug(
+                        "Filtered out icon/navigation image",
+                        extra={"url": url, "source_url": source_url},
+                    )
+                    continue
+
+                # Deduplicate (in case same URL appears multiple times after filtering)
+                if url not in validated_seen:
                     validated_urls.append(url)
-                    seen.add(url)
+                    validated_seen.add(url)
             except (PydanticValidationError, ValueError) as e:
                 # Skip invalid URLs with logging
                 logger.debug(
@@ -203,6 +351,7 @@ def extract_image_urls(html_content: str, source_url: str) -> List[str]:
             extra={
                 "source_url": source_url,
                 "total_found": len(image_urls),
+                "filtered_icons": filtered_count,
                 "valid_count": len(validated_urls),
             },
         )

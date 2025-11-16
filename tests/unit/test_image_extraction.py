@@ -170,3 +170,43 @@ class TestExtractImageUrls:
         # Valid URLs should remain
         valid_urls = [url for url in urls if "valid.jpg" in url]
         assert len(valid_urls) > 0
+
+    def test_icon_and_navigation_images_filtered(self):
+        """Test that icons and navigation images are filtered out."""
+        html = """
+        <img src="https://example.com/category/icon-150x100.jpg">
+        <img src="https://example.com/nav/logo.png">
+        <img src="https://example.com/images/recipe-photo.jpg">
+        <img src="https://example.com/thumbnails/thumb-100x100.jpg">
+        <img src="https://example.com/images/dish.jpg">
+        """
+        urls = extract_image_urls(html, "https://example.com/recipe")
+        # Icons and navigation should be filtered
+        assert not any("icon" in url.lower() for url in urls)
+        assert not any("logo" in url.lower() for url in urls)
+        assert not any("thumb" in url.lower() for url in urls)
+        # Recipe images should remain
+        assert any("recipe-photo" in url for url in urls)
+        assert any("dish" in url for url in urls)
+
+    def test_thumbnail_dimensions_filtered(self):
+        """Test that very small thumbnail images (< 50x50) are filtered, but larger ones are not."""
+        html = """
+        <img src="https://example.com/image-16x16.jpg">
+        <img src="https://example.com/image-32x32.jpg">
+        <img src="https://example.com/image-48x48.jpg">
+        <img src="https://example.com/image-16x91.jpg">
+        <img src="https://example.com/image-150x100.jpg">
+        <img src="https://example.com/image-100x100.jpg">
+        <img src="https://example.com/image-500x500.jpg">
+        """
+        urls = extract_image_urls(html, "https://example.com/recipe")
+        # Very small icons (< 50x50) should be filtered
+        assert not any("16x16" in url for url in urls)
+        assert not any("32x32" in url for url in urls)
+        assert not any("48x48" in url for url in urls)
+        # Larger dimensions should NOT be filtered (to avoid false positives)
+        assert any("16x91" in url for url in urls)  # Part of filename, not actual dimensions
+        assert any("150x100" in url for url in urls)
+        assert any("100x100" in url for url in urls)
+        assert any("500x500" in url for url in urls)

@@ -99,6 +99,18 @@ def convert_recipe(
                 extra={"length": len(recipe_text)},
             )
 
+        # Limit images to first 50 to avoid overwhelming the AI prompt
+        original_image_count = len(image_urls)
+        if len(image_urls) > 50:
+            image_urls = image_urls[:50]
+            logger.info(
+                "Limited images to first 50",
+                extra={
+                    "original_count": original_image_count,
+                    "limited_count": len(image_urls),
+                },
+            )
+
         logger.info(
             "Extracted recipe content and images",
             extra={"text_length": len(recipe_text), "image_count": len(image_urls)},
