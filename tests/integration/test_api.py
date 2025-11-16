@@ -8,6 +8,7 @@ from src.api.handler import convert, get_job_status
 from src.models.job import ConversionJob, JobStatus, JobResult
 from src.models.recipe import Recipe
 from src.models.request import ConversionRequest
+from src.utils.rate_limiter import get_rate_limiter
 
 
 def create_lambda_event(body: dict, path: str = "/convert", method: str = "POST") -> dict:
@@ -42,6 +43,10 @@ def create_lambda_event_with_path_params(path_params: dict, path: str = "/status
 
 class TestConvertEndpoint:
     """Integration tests for POST /convert endpoint (async job submission)."""
+
+    def setup_method(self):
+        """Reset rate limiter before each test."""
+        get_rate_limiter().reset()
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.api.handler._invoke_processor_lambda")
@@ -499,6 +504,10 @@ class TestConvertEndpoint:
 class TestWeightedRateLimiting:
     """Integration tests for weighted rate limiting based on model selection."""
 
+    def setup_method(self):
+        """Reset rate limiter before each test."""
+        get_rate_limiter().reset()
+
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.api.handler._invoke_processor_lambda")
     @patch("src.services.job_service.get_dynamodb_client")
@@ -694,6 +703,10 @@ class TestWeightedRateLimiting:
 
 class TestBackwardCompatibility:
     """Integration tests for backward compatibility (requests without model parameter)."""
+
+    def setup_method(self):
+        """Reset rate limiter before each test."""
+        get_rate_limiter().reset()
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.api.handler._invoke_processor_lambda")
@@ -1056,6 +1069,10 @@ class TestJobStatusEndpoint:
 
 class TestCompleteAsyncWorkflow:
     """Integration tests for complete async workflow: submit → poll → retrieve result."""
+
+    def setup_method(self):
+        """Reset rate limiter before each test."""
+        get_rate_limiter().reset()
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.api.handler._invoke_processor_lambda")

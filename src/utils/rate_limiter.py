@@ -142,6 +142,13 @@ class RateLimiter:
         # Estimate based on sonet weight (most conservative)
         return int(remaining_budget / MODEL_WEIGHTS["sonet"])
 
+    def reset(self):
+        """
+        Reset rate limiter state (clear all request history).
+        Useful for testing.
+        """
+        self._request_history.clear()
+
 
 # Global rate limiter instance
 _rate_limiter: RateLimiter = None

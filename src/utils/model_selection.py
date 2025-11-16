@@ -48,14 +48,18 @@ class ModelSelection:
     @staticmethod
     def normalize_model(user_model: str | None) -> str:
         """
-        Normalize model parameter: return provided model or default.
+        Normalize model parameter: strip whitespace, lowercase, and default to sonet.
 
         Args:
             user_model: User-provided model name or None
 
         Returns:
-            Normalized model name (defaults to "sonet" if None)
+            Normalized model name (defaults to "sonet" if None or empty)
         """
         if user_model is None:
             return ModelSelection.get_default_model()
-        return user_model.lower()
+        # Strip whitespace and check if empty
+        normalized = user_model.strip().lower()
+        if not normalized:
+            return ModelSelection.get_default_model()
+        return normalized

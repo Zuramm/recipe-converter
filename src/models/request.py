@@ -24,7 +24,10 @@ class ConversionRequest(BaseModel):
     @field_validator("model", mode="before")
     @classmethod
     def normalize_model(cls, v):
-        """Normalize model parameter: lowercase and default to sonet."""
+        """Normalize model parameter: strip whitespace, lowercase and default to sonet."""
         if v is None:
+            return ModelSelection.get_default_model()
+        # Handle empty string case
+        if isinstance(v, str) and not v.strip():
             return ModelSelection.get_default_model()
         return ModelSelection.normalize_model(v)
