@@ -57,5 +57,8 @@ class JobStatusResponse(BaseModel):
     createdAt: datetime = Field(..., description="Job creation timestamp")
     updatedAt: datetime = Field(..., description="Last update timestamp")
     completedAt: Optional[datetime] = Field(None, description="Job completion timestamp")
+    model: Optional[str] = Field(
+        None, description="AI model used for conversion ('haiku' or 'sonet')"
+    )
     result: Optional[JobResult] = Field(None, description="Conversion result (when completed)")
     error: Optional[JobError] = Field(None, description="Error information (when failed)")

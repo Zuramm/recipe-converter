@@ -365,6 +365,7 @@ def get_job_status(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             "createdAt": job.createdAt,
             "updatedAt": job.updatedAt,
             "completedAt": job.completedAt,
+            "model": job.request.model,  # Include model used for conversion
         }
 
         # Add result if completed
