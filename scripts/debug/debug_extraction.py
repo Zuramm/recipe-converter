@@ -2,11 +2,16 @@
 """Debug script to show what text is extracted from a recipe URL."""
 
 import sys
-from src.services.url_extractor import extract_recipe_content
+from pathlib import Path
+
+# Add src to path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from src.services.url_extractor import extract_recipe_content  # noqa: E402
 
 
 def main():
-    url = "https://www.spicebar.de/rezepte/kuerbis-risotto-a-la-spicebar-289"
+    url = "https://www.hellofresh.de/recipes/kartoffelklosse-mit-bacon-rahmschwammerln-631a02a8837df2d6af04e5b9"
 
     print("=" * 80)
     print("EXTRACTING RECIPE CONTENT FROM URL")
@@ -72,7 +77,7 @@ Here is the source URL:
 ## Image URLs
 
 The following image URLs were found on the recipe page:
-{chr(10).join(f"- {img_url}" for img_url in image_urls)}
+{chr(10).join(f"- {img_url}" for img_url in image_urls[:50])}
 
 Please identify which images are relevant to the recipe:
 - **Include**: Images of the finished dish, ingredients, cooking steps, or preparation techniques

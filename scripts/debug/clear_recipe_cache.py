@@ -3,10 +3,14 @@
 
 import os
 import sys
+from pathlib import Path
 from botocore.exceptions import ClientError
 
-from src.utils.dynamodb import get_dynamodb_client, get_jobs_table_name
-from src.utils.logging import get_logger
+# Add src to path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from src.utils.dynamodb import get_dynamodb_client, get_jobs_table_name  # noqa: E402
+from src.utils.logging import get_logger  # noqa: E402
 
 logger = get_logger(__name__)
 
