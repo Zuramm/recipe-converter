@@ -1,10 +1,11 @@
 """URL extraction service using requests + beautifulsoup4 + readability-lxml."""
 
+import json
 import re
 import requests
 from bs4 import BeautifulSoup
 from readability import Document
-from typing import List, Union, Tuple
+from typing import List, Union, Tuple, Optional
 from urllib.parse import urljoin
 from pydantic import HttpUrl, ValidationError as PydanticValidationError
 
@@ -18,6 +19,106 @@ class URLExtractionError(Exception):
     """Exception raised when URL extraction fails."""
 
     pass
+
+
+def _extract_from_json_ld(html_content: str) -> Optional[str]:
+    """
+    Extract recipe content from JSON-LD structured data.
+
+    Args:
+        html_content: HTML content to parse
+
+    Returns:
+        Extracted recipe text if found, None otherwise
+    """
+    try:
+        soup = BeautifulSoup(html_content, "html.parser")
+        json_scripts = soup.find_all("script", type="application/ld+json")
+
+        for script in json_scripts:
+            try:
+                data = json.loads(script.string)
+                # Handle both dict and list formats
+                recipes = []
+                if isinstance(data, dict):
+                    recipes.append(data)
+                elif isinstance(data, list):
+                    recipes.extend([item for item in data if isinstance(item, dict)])
+
+                for recipe_data in recipes:
+                    # Check if this is a Recipe schema
+                    recipe_type = recipe_data.get("@type", "")
+                    if isinstance(recipe_type, str) and "Recipe" in recipe_type:
+                        # Extract recipe name
+                        name = recipe_data.get("name", "")
+                        if isinstance(name, list):
+                            name = name[0] if name else ""
+
+                        # Extract description
+                        description = recipe_data.get("description", "")
+                        if isinstance(description, list):
+                            description = description[0] if description else ""
+
+                        # Extract instructions (steps)
+                        instructions = recipe_data.get("recipeInstructions", [])
+                        if not instructions:
+                            continue
+
+                        # Build recipe text
+                        parts = []
+                        if name:
+                            parts.append(name)
+                        if description:
+                            parts.append(description)
+
+                        # Format instructions
+                        instruction_texts = []
+                        for instruction in instructions:
+                            if isinstance(instruction, dict):
+                                text = instruction.get("text", "")
+                                if text:
+                                    instruction_texts.append(text)
+                            elif isinstance(instruction, str):
+                                instruction_texts.append(instruction)
+
+                        if instruction_texts:
+                            parts.extend(instruction_texts)
+
+                        # Extract ingredients if available
+                        ingredients = recipe_data.get("recipeIngredient", [])
+                        if ingredients:
+                            ingredient_list = []
+                            for ingredient in ingredients:
+                                if isinstance(ingredient, str):
+                                    ingredient_list.append(ingredient)
+                            if ingredient_list:
+                                parts.append(
+                                    "\nZutaten:\n"
+                                    + "\n".join(f"- {ing}" for ing in ingredient_list)
+                                )
+
+                        recipe_text = "\n\n".join(parts)
+                        if len(recipe_text.strip()) > 50:
+                            logger.info(
+                                "Extracted recipe from JSON-LD structured data",
+                                extra={"steps": len(instruction_texts), "length": len(recipe_text)},
+                            )
+                            return recipe_text
+
+            except (json.JSONDecodeError, KeyError, AttributeError) as e:
+                logger.debug(
+                    "Failed to parse JSON-LD script",
+                    extra={"error": str(e)},
+                )
+                continue
+
+        return None
+    except Exception as e:
+        logger.debug(
+            "Error extracting from JSON-LD",
+            extra={"error": str(e)},
+        )
+        return None
 
 
 def extract_recipe_content(
@@ -70,13 +171,19 @@ def extract_recipe_content(
             response.encoding = "utf-8"
             html_content = response.content.decode("utf-8", errors="replace")
 
-        # Use readability to extract main content
-        doc = Document(html_content)
-        readable_html = doc.summary()
+        # Try to extract from JSON-LD structured data first (more complete)
+        text_content = _extract_from_json_ld(html_content)
 
-        # Parse readable content and extract text
-        readable_soup = BeautifulSoup(readable_html, "html.parser")
-        text_content = readable_soup.get_text(separator="\n", strip=True)
+        # Fall back to readability if JSON-LD extraction didn't work
+        if not text_content:
+            logger.debug("JSON-LD extraction failed or incomplete, falling back to readability")
+            # Use readability to extract main content
+            doc = Document(html_content)
+            readable_html = doc.summary()
+
+            # Parse readable content and extract text
+            readable_soup = BeautifulSoup(readable_html, "html.parser")
+            text_content = readable_soup.get_text(separator="\n", strip=True)
 
         # Validate content length (edge case: extremely short content)
         if not text_content or len(text_content.strip()) < 50:

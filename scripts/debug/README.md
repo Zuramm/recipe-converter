@@ -23,6 +23,7 @@ The recipe conversion process consists of the following steps:
 Tests language validation step. Shows which languages are valid/invalid.
 
 **Usage:**
+
 ```bash
 python scripts/debug/debug_language_validation.py
 ```
@@ -36,6 +37,7 @@ python scripts/debug/debug_language_validation.py
 Shows the URL extraction step. Extracts recipe text and images from a recipe URL.
 
 **Usage:**
+
 ```bash
 python scripts/debug/debug_url_extraction.py
 ```
@@ -51,6 +53,7 @@ python scripts/debug/debug_url_extraction.py
 Shows how the prompt is built before sending to Claude API. Displays the full prompt that will be sent.
 
 **Usage:**
+
 ```bash
 python scripts/debug/debug_prompt_building.py
 ```
@@ -64,13 +67,15 @@ python scripts/debug/debug_prompt_building.py
 Shows the Claude API call step. Makes an actual API call to Claude and shows the response.
 
 **Usage:**
+
 ```bash
 export ANTHROPIC_API_KEY=your_key_here
 python scripts/debug/debug_claude_api_call.py
 ```
 
-**Requirements:** 
-- `ANTHROPIC_API_KEY` environment variable must be set
+**Requirements:**
+
+-   `ANTHROPIC_API_KEY` environment variable must be set
 
 ---
 
@@ -79,13 +84,15 @@ python scripts/debug/debug_claude_api_call.py
 Shows the JSON extraction step. Extracts JSON from Claude's response and validates it.
 
 **Usage:**
+
 ```bash
 export ANTHROPIC_API_KEY=your_key_here
 python scripts/debug/debug_json_extraction.py
 ```
 
-**Requirements:** 
-- `ANTHROPIC_API_KEY` environment variable must be set
+**Requirements:**
+
+-   `ANTHROPIC_API_KEY` environment variable must be set
 
 ---
 
@@ -94,13 +101,15 @@ python scripts/debug/debug_json_extraction.py
 Shows the JSON schema validation step. Validates the extracted JSON against the recipe schema.
 
 **Usage:**
+
 ```bash
 export ANTHROPIC_API_KEY=your_key_here
 python scripts/debug/debug_json_schema_validation.py
 ```
 
-**Requirements:** 
-- `ANTHROPIC_API_KEY` environment variable must be set
+**Requirements:**
+
+-   `ANTHROPIC_API_KEY` environment variable must be set
 
 ---
 
@@ -109,13 +118,15 @@ python scripts/debug/debug_json_schema_validation.py
 Shows the index validation step. Validates that all step indices in `requires` arrays are within bounds.
 
 **Usage:**
+
 ```bash
 export ANTHROPIC_API_KEY=your_key_here
 python scripts/debug/debug_index_validation.py
 ```
 
-**Requirements:** 
-- `ANTHROPIC_API_KEY` environment variable must be set
+**Requirements:**
+
+-   `ANTHROPIC_API_KEY` environment variable must be set
 
 ---
 
@@ -124,13 +135,15 @@ python scripts/debug/debug_index_validation.py
 Shows the tree structure validation step. Validates that step dependencies form a valid tree (single root, no cycles, single parents).
 
 **Usage:**
+
 ```bash
 export ANTHROPIC_API_KEY=your_key_here
 python scripts/debug/debug_tree_structure_validation.py
 ```
 
-**Requirements:** 
-- `ANTHROPIC_API_KEY` environment variable must be set
+**Requirements:**
+
+-   `ANTHROPIC_API_KEY` environment variable must be set
 
 **Note:** This script also displays a visual representation of the dependency tree.
 
@@ -141,13 +154,15 @@ python scripts/debug/debug_tree_structure_validation.py
 Shows the image validation step. Validates and normalizes image URLs from Claude's response.
 
 **Usage:**
+
 ```bash
 export ANTHROPIC_API_KEY=your_key_here
 python scripts/debug/debug_image_validation.py
 ```
 
-**Requirements:** 
-- `ANTHROPIC_API_KEY` environment variable must be set
+**Requirements:**
+
+-   `ANTHROPIC_API_KEY` environment variable must be set
 
 ---
 
@@ -158,6 +173,7 @@ python scripts/debug/debug_image_validation.py
 Original debug script that shows URL extraction, prompt building, and what would be sent to Claude.
 
 **Usage:**
+
 ```bash
 python scripts/debug/debug_extraction.py
 ```
@@ -171,6 +187,7 @@ python scripts/debug/debug_extraction.py
 Script to clear recipe cache (DynamoDB jobs table).
 
 **Usage:**
+
 ```bash
 # Clear all jobs (with confirmation)
 python scripts/debug/clear_recipe_cache.py
@@ -179,9 +196,10 @@ python scripts/debug/clear_recipe_cache.py
 python scripts/debug/clear_recipe_cache.py <job_id>
 ```
 
-**Requirements:** 
-- `JOBS_TABLE_NAME` environment variable must be set
-- AWS credentials configured
+**Requirements:**
+
+-   `JOBS_TABLE_NAME` environment variable must be set
+-   AWS credentials configured
 
 ---
 
@@ -222,5 +240,3 @@ python scripts/debug/debug_image_validation.py
 ## Customizing Test URLs
 
 Most scripts use a hardcoded test URL. To test with a different URL, edit the script and change the `url` variable at the top of the `main()` function.
-
-
