@@ -43,6 +43,7 @@ class TestJobDynamoDBConversion:
         assert item["status"]["S"] == "pending"
         assert item["url"]["S"] == "https://example.com/recipe"
         assert item["id-language"]["S"] == "https://example.com/recipe#en"
+        assert "userId" not in item
         assert "ttl" in item
 
     def test_dynamodb_item_to_job(self):
@@ -68,6 +69,26 @@ class TestJobDynamoDBConversion:
         assert job.status == JobStatus.PENDING
         assert str(job.request.url) == "https://example.com/recipe"
         assert job.request.language == "en"
+        assert job.userId is None
+
+    def test_job_to_dynamodb_item_includes_user_id(self):
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
+        job = ConversionJob(
+            jobId="test-job-id",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            userId="user-1",
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+
+        item = _job_to_dynamodb_item(job)
+        assert item["userId"]["S"] == "user-1"
 
     def test_dynamodb_item_to_job_with_result(self):
         """Test converting DynamoDB item with result to ConversionJob."""
@@ -151,13 +172,16 @@ class TestCreateJob:
 
         request = ConversionRequest(url="https://example.com/recipe", language="en")
 
-        job = create_job(request)
+        job = create_job(request, "user-1")
 
         assert job.status == JobStatus.PENDING
         assert job.request == request
+        assert job.userId == "user-1"
         assert job.jobId is not None
         assert job.ttl > 0
         mock_dynamodb.put_item.assert_called_once()
+        item = mock_dynamodb.put_item.call_args.kwargs["Item"]
+        assert item["userId"]["S"] == "user-1"
 
     @patch.dict("os.environ", {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.services.job_service.get_dynamodb_client")
@@ -172,7 +196,7 @@ class TestCreateJob:
         request = ConversionRequest(url="https://example.com/recipe", language="en")
 
         with pytest.raises(ValueError, match="DynamoDB table not found"):
-            create_job(request)
+            create_job(request, "user-1")
 
 
 class TestGetJob:
@@ -244,10 +268,13 @@ class TestCreateJobOrReturnExisting:
 
         mock_find_duplicate.return_value = existing_job
 
-        result = create_job_or_return_existing(request)
+        result = create_job_or_return_existing(request, "user-1")
 
         assert result == existing_job
         assert result.jobId == "existing-job-id"
+        mock_find_duplicate.assert_called_once_with(
+            url="https://example.com/recipe", language="en", user_id="user-1"
+        )
         mock_create_job.assert_not_called()
 
     @patch("src.services.job_service.find_duplicate_job")
@@ -271,8 +298,8 @@ class TestCreateJobOrReturnExisting:
         mock_find_duplicate.return_value = None
         mock_create_job.return_value = new_job
 
-        result = create_job_or_return_existing(request)
+        result = create_job_or_return_existing(request, "user-1")
 
         assert result == new_job
         assert result.jobId == "new-job-id"
-        mock_create_job.assert_called_once_with(request)
+        mock_create_job.assert_called_once_with(request, "user-1")

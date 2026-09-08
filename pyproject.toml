@@ -8,6 +8,7 @@ exclude = '''
   | \.venv
   | venv
   | \.serverless
+  | \.aws-sam
   | build
   | dist
 )/
@@ -23,6 +24,7 @@ exclude = [
     '\.venv/',
     'venv/',
     '\.serverless/',
+    '\.aws-sam/',
     'build/',
     'dist/',
 ]

@@ -10,6 +10,12 @@ from src.models.recipe import Recipe
 from src.models.request import ConversionRequest
 from src.utils.rate_limiter import get_rate_limiter
 
+TEST_USER_ID = "test-user-sub"
+
+
+def _jwt_authorizer(user_id: str = TEST_USER_ID) -> dict:
+    return {"jwt": {"claims": {"sub": user_id}}}
+
 
 def create_lambda_event(body: dict, path: str = "/convert", method: str = "POST") -> dict:
     """Create a mock Lambda event for testing."""
@@ -22,6 +28,7 @@ def create_lambda_event(body: dict, path: str = "/convert", method: str = "POST"
             "http": {
                 "sourceIp": "127.0.0.1",
             },
+            "authorizer": _jwt_authorizer(),
         },
     }
 
@@ -37,6 +44,7 @@ def create_lambda_event_with_path_params(path_params: dict, path: str = "/status
             "http": {
                 "sourceIp": "127.0.0.1",
             },
+            "authorizer": _jwt_authorizer(),
         },
     }
 
@@ -47,6 +55,14 @@ class TestConvertEndpoint:
     def setup_method(self):
         """Reset rate limiter before each test."""
         get_rate_limiter().reset()
+
+    def test_convert_unauthorized_without_user(self):
+        event = create_lambda_event({"url": "https://example.com/recipe", "language": "en"})
+        event["requestContext"]["authorizer"] = {}
+        response = convert(event, None)
+        assert response["statusCode"] == 401
+        body = json.loads(response["body"])
+        assert body["error"]["code"] == "UNAUTHORIZED"
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.api.handler._start_conversion_execution")
@@ -74,6 +90,7 @@ class TestConvertEndpoint:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -143,6 +160,7 @@ class TestConvertEndpoint:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -205,6 +223,7 @@ class TestConvertEndpoint:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -249,6 +268,7 @@ class TestConvertEndpoint:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -275,6 +295,7 @@ class TestConvertEndpoint:
             "path": "/convert",
             "headers": {"Content-Type": "application/json"},
             "body": None,
+            "requestContext": {"authorizer": _jwt_authorizer()},
         }
 
         response = convert(event, None)
@@ -310,6 +331,7 @@ class TestConvertEndpoint:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -355,6 +377,7 @@ class TestConvertEndpoint:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -409,6 +432,7 @@ class TestConvertEndpoint:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -473,6 +497,7 @@ class TestConvertEndpoint:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -534,6 +559,7 @@ class TestWeightedRateLimiting:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -587,6 +613,7 @@ class TestWeightedRateLimiting:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -645,6 +672,7 @@ class TestWeightedRateLimiting:
             request=request_haiku,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_job_sonet = ConversionJob(
@@ -656,10 +684,11 @@ class TestWeightedRateLimiting:
             request=request_sonet,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
 
-        def mock_create_job_side_effect(req):
+        def mock_create_job_side_effect(req, user_id=None):
             if req.model == "haiku":
                 return mock_job_haiku
             return mock_job_sonet
@@ -734,6 +763,7 @@ class TestBackwardCompatibility:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -786,6 +816,7 @@ class TestBackwardCompatibility:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = mock_job
@@ -832,6 +863,7 @@ class TestJobStatusEndpoint:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_get_job.return_value = mock_job
@@ -897,6 +929,7 @@ class TestJobStatusEndpoint:
             request=request,
             result=result,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_get_job.return_value = mock_job
@@ -957,6 +990,7 @@ class TestJobStatusEndpoint:
             request=request,
             result=result,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_get_job.return_value = mock_job
@@ -1017,6 +1051,7 @@ class TestJobStatusEndpoint:
             request=request,
             result=result,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_get_job.return_value = mock_job
@@ -1066,6 +1101,68 @@ class TestJobStatusEndpoint:
         assert "error" in body
         assert body["error"]["code"] == "INVALID_REQUEST"
 
+    def test_get_job_status_unauthorized_without_user(self):
+        event = create_lambda_event_with_path_params(
+            {"jobId": "550e8400-e29b-41d4-a716-446655440000"}
+        )
+        event["requestContext"]["authorizer"] = {}
+        response = get_job_status(event, None)
+        assert response["statusCode"] == 401
+        body = json.loads(response["body"])
+        assert body["error"]["code"] == "UNAUTHORIZED"
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler.get_job")
+    def test_get_job_status_hidden_from_other_user(self, mock_get_job):
+        from datetime import datetime, timezone
+
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
+        mock_get_job.return_value = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            userId="someone-else",
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        event = create_lambda_event_with_path_params(
+            {"jobId": "550e8400-e29b-41d4-a716-446655440000"}
+        )
+        response = get_job_status(event, None)
+        assert response["statusCode"] == 404
+        body = json.loads(response["body"])
+        assert body["error"]["code"] == "JOB_NOT_FOUND"
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler.get_job")
+    def test_get_job_status_hidden_when_job_has_no_owner(self, mock_get_job):
+        from datetime import datetime, timezone
+
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
+        mock_get_job.return_value = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            userId=None,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        event = create_lambda_event_with_path_params(
+            {"jobId": "550e8400-e29b-41d4-a716-446655440000"}
+        )
+        response = get_job_status(event, None)
+        assert response["statusCode"] == 404
+
 
 class TestCompleteAsyncWorkflow:
     """Integration tests for complete async workflow: submit → poll → retrieve result."""
@@ -1107,6 +1204,7 @@ class TestCompleteAsyncWorkflow:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = pending_job
@@ -1149,6 +1247,7 @@ class TestCompleteAsyncWorkflow:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_get_job.return_value = processing_job
@@ -1181,6 +1280,7 @@ class TestCompleteAsyncWorkflow:
             request=request,
             result=JobResult(recipe=recipe),
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_get_job.return_value = completed_job
@@ -1229,6 +1329,7 @@ class TestCompleteAsyncWorkflow:
             request=request,
             result=None,
             error=None,
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_create_job.return_value = pending_job
@@ -1259,6 +1360,7 @@ class TestCompleteAsyncWorkflow:
                 message="Recipe validation failed",
                 details={"field": "name"},
             ),
+            userId=TEST_USER_ID,
             ttl=int(now.timestamp() + 24 * 60 * 60),
         )
         mock_get_job.return_value = failed_job

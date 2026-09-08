@@ -4,7 +4,7 @@ import json
 import os
 import re
 import uuid
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import boto3
 
@@ -20,14 +20,44 @@ setup_logging()
 logger = get_logger(__name__)
 
 
-def _extract_ip_address(event: Dict[str, Any]) -> str:
-    """Extract client IP address from API Gateway event."""
-    request_context = event.get("requestContext", {})
-    if "http" in request_context:
-        return request_context["http"].get("sourceIp", "unknown")
-    if "identity" in request_context:
-        return request_context["identity"].get("sourceIp", "unknown")
-    return "unknown"
+def _extract_user_id(event: Dict[str, Any]) -> Optional[str]:
+    """Extract Cognito sub from HTTP JWT or WebSocket authorizer context."""
+    authorizer = (event.get("requestContext") or {}).get("authorizer") or {}
+    claims = (authorizer.get("jwt") or {}).get("claims") or {}
+    sub = claims.get("sub") or authorizer.get("sub")
+    if sub:
+        return str(sub)
+    return None
+
+
+def _unauthorized_response(headers: Dict[str, str]) -> Dict[str, Any]:
+    error_response = ErrorResponse(
+        error={
+            "code": "UNAUTHORIZED",
+            "message": "Authentication required",
+            "details": None,
+        }
+    )
+    return {
+        "statusCode": 401,
+        "headers": headers,
+        "body": error_response.model_dump_json(),
+    }
+
+
+def _job_not_found_response(headers: Dict[str, str]) -> Dict[str, Any]:
+    error_response = ErrorResponse(
+        error={
+            "code": "JOB_NOT_FOUND",
+            "message": "Job not found or expired",
+            "details": None,
+        }
+    )
+    return {
+        "statusCode": 404,
+        "headers": headers,
+        "body": error_response.model_dump_json(),
+    }
 
 
 def _start_conversion_execution(job_id: str) -> None:
@@ -58,7 +88,10 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     }
 
     try:
-        ip_address = _extract_ip_address(event)
+        user_id = _extract_user_id(event)
+        if not user_id:
+            logger.warning("Missing user identity", extra={"request_id": request_id})
+            return _unauthorized_response(headers)
 
         model = "sonet"
         if event.get("body") is not None:
@@ -76,13 +109,13 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 pass
 
         rate_limiter = get_rate_limiter()
-        if not rate_limiter.is_allowed(ip_address, model=model):
-            remaining_budget = rate_limiter.get_remaining_budget(ip_address)
+        if not rate_limiter.is_allowed(user_id, model=model):
+            remaining_budget = rate_limiter.get_remaining_budget(user_id)
             logger.warning(
                 "Rate limit exceeded",
                 extra={
                     "request_id": request_id,
-                    "ip_address": ip_address,
+                    "user_id": user_id,
                     "model": model,
                     "remaining_budget": remaining_budget,
                 },
@@ -156,8 +189,11 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 "body": error_response.model_dump_json(),
             }
 
-        logger.info("Creating or retrieving job", extra={"request_id": request_id})
-        job = create_job_or_return_existing(request)
+        logger.info(
+            "Creating or retrieving job",
+            extra={"request_id": request_id, "user_id": user_id},
+        )
+        job = create_job_or_return_existing(request, user_id)
 
         logger.info(
             "Job created/retrieved",
@@ -171,7 +207,7 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         if job.status.value == "pending":
             _start_conversion_execution(job.jobId)
 
-        remaining_budget = rate_limiter.get_remaining_budget(ip_address)
+        remaining_budget = rate_limiter.get_remaining_budget(user_id)
         headers["X-RateLimit-Limit"] = "10.0"
         headers["X-RateLimit-Remaining"] = str(max(0.0, remaining_budget))
 
@@ -180,9 +216,9 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             jobId=job.jobId,
             status=job.status.value,
             message=(
-                "Job submitted successfully. Connect to websocketUrl with ?apiKey=..., "
-                "subscribe with {\"action\":\"subscribe\",\"jobId\":\"...\"}, "
-                "then GET /status/{jobId} with x-api-key for the result."
+                "Job submitted successfully. Connect to websocketUrl with ?token=<idToken>, "
+                'subscribe with {"action":"subscribe","jobId":"..."}, '
+                "then GET /status/{jobId} with Authorization: Bearer <idToken> for the result."
             ),
             websocketUrl=ws_url,
         )
@@ -230,6 +266,11 @@ def get_job_status(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     }
 
     try:
+        user_id = _extract_user_id(event)
+        if not user_id:
+            logger.warning("Missing user identity", extra={"request_id": request_id})
+            return _unauthorized_response(headers)
+
         path_parameters = event.get("pathParameters") or {}
         job_id = path_parameters.get("jobId")
 
@@ -275,23 +316,12 @@ def get_job_status(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         )
         job = get_job(job_id)
 
-        if not job:
+        if not job or job.userId != user_id:
             logger.warning(
                 "Job not found",
-                extra={"request_id": request_id, "job_id": job_id},
+                extra={"request_id": request_id, "job_id": job_id, "user_id": user_id},
             )
-            error_response = ErrorResponse(
-                error={
-                    "code": "JOB_NOT_FOUND",
-                    "message": "Job not found or expired",
-                    "details": None,
-                }
-            )
-            return {
-                "statusCode": 404,
-                "headers": headers,
-                "body": error_response.model_dump_json(),
-            }
+            return _job_not_found_response(headers)
 
         response_data = {
             "jobId": job.jobId,

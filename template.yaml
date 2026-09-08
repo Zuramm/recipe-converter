@@ -28,51 +28,54 @@ Globals:
         PAYLOAD_BUCKET_NAME: !Ref PayloadBucket
 
 Resources:
-  ApiKeyKmsKey:
-    Type: AWS::KMS::Key
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
+  UserPool:
+    Type: AWS::Cognito::UserPool
     Properties:
-      Description: !Sub KMS key for recipe-converter API key secret (${Stage})
-      EnableKeyRotation: true
-      KeyPolicy:
-        Version: '2012-10-17'
-        Statement:
-          - Sid: EnableRootAccountAdmin
-            Effect: Allow
-            Principal:
-              AWS: !Sub arn:aws:iam::${AWS::AccountId}:root
-            Action: kms:*
-            Resource: '*'
-          - Sid: AllowSecretsManager
-            Effect: Allow
-            Principal:
-              Service: secretsmanager.amazonaws.com
-            Action:
-              - kms:Encrypt
-              - kms:Decrypt
-              - kms:ReEncrypt*
-              - kms:GenerateDataKey*
-              - kms:CreateGrant
-              - kms:DescribeKey
-            Resource: '*'
-            Condition:
-              StringEquals:
-                kms:CallerAccount: !Ref AWS::AccountId
-                kms:ViaService: !Sub secretsmanager.${AWS::Region}.amazonaws.com
+      UserPoolName: !Sub recipe-converter-users-${Stage}
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      UsernameConfiguration:
+        CaseSensitive: false
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          RequireUppercase: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Schema:
+        - Name: email
+          Required: true
+          Mutable: true
+      EmailConfiguration:
+        EmailSendingAccount: COGNITO_DEFAULT
 
-  ApiKeySecret:
-    Type: AWS::SecretsManager::Secret
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
     Properties:
-      Name: !Sub recipe-converter-api-key-${Stage}
-      Description: Shared API key for public Recipe Converter HTTP and WebSocket APIs
-      KmsKeyId: !Ref ApiKeyKmsKey
-      GenerateSecretString:
-        PasswordLength: 48
-        ExcludePunctuation: true
-        ExcludeCharacters: '"@/\\'
+      ClientName: !Sub recipe-converter-app-${Stage}
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+      SupportedIdentityProviders:
+        - COGNITO
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
 
   AuthorizerFunction:
     Type: AWS::Serverless::Function
@@ -86,40 +89,27 @@ Resources:
       MemorySize: 128
       Environment:
         Variables:
-          API_KEY_SECRET_ARN: !Ref ApiKeySecret
-      Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - secretsmanager:GetSecretValue
-              Resource: !Ref ApiKeySecret
-            - Effect: Allow
-              Action:
-                - kms:Decrypt
-                - kms:DescribeKey
-              Resource: !GetAtt ApiKeyKmsKey.Arn
+          COGNITO_USER_POOL_ID: !Ref UserPool
+          COGNITO_CLIENT_ID: !Ref UserPoolClient
 
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: !Ref Stage
       Auth:
-        DefaultAuthorizer: ApiKeyAuthorizer
+        DefaultAuthorizer: CognitoJwt
         Authorizers:
-          ApiKeyAuthorizer:
-            FunctionArn: !GetAtt AuthorizerFunction.Arn
-            AuthorizerPayloadFormatVersion: '2.0'
-            EnableSimpleResponses: true
-            Identity:
-              Headers:
-                - x-api-key
-              ReauthorizeEvery: 300
+          CognitoJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !GetAtt UserPool.ProviderURL
+              audience:
+                - !Ref UserPoolClient
       CorsConfiguration:
         AllowOrigins:
           - '*'
         AllowHeaders:
           - Content-Type
-          - X-Api-Key
           - Authorization
           - X-Request-ID
         AllowMethods:
@@ -157,6 +147,8 @@ Resources:
           AttributeType: S
         - AttributeName: id-language
           AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
       KeySchema:
         - AttributeName: jobId
           KeyType: HASH
@@ -164,6 +156,14 @@ Resources:
         - IndexName: url-id-language-index
           KeySchema:
             - AttributeName: url
+              KeyType: HASH
+            - AttributeName: id-language
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: userId-id-language-index
+          KeySchema:
+            - AttributeName: userId
               KeyType: HASH
             - AttributeName: id-language
               KeyType: RANGE
@@ -491,14 +491,13 @@ Resources:
     Properties:
       ApiId: !Ref WebSocketApi
       AuthorizerType: REQUEST
-      Name: ApiKeyAuthorizer
+      Name: CognitoJwtAuthorizer
       AuthorizerUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerFunction.Arn}/invocations
       IdentitySource:
-        - route.request.querystring.apiKey
+        - route.request.querystring.token
       # AuthorizerResultTtlInSeconds is not allowed for WEBSOCKET APIs
 
-      # HTTP API authorizer invoke permission is created by SAM from HttpApi.Auth.
-      # Only the WebSocket authorizer needs an explicit permission.
+      # HTTP API uses a native JWT authorizer; only WebSocket needs this Lambda.
   WsAuthorizerInvokePermission:
     Type: AWS::Lambda::Permission
     Properties:
@@ -561,11 +560,17 @@ Outputs:
     Description: HTTP API endpoint
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
   WebSocketUrl:
-    Description: WebSocket endpoint (append ?apiKey=YOUR_KEY)
+    Description: WebSocket endpoint (append ?token=ID_TOKEN)
     Value: !Sub wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}
-  ApiKeySecretArn:
-    Description: Secrets Manager ARN for the shared API key
-    Value: !Ref ApiKeySecret
+  UserPoolId:
+    Description: Cognito user pool ID (public; embed in the app)
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: Cognito app client ID (public; no secret)
+    Value: !Ref UserPoolClient
+  CognitoRegion:
+    Description: Region of the Cognito user pool
+    Value: !Ref AWS::Region
   StateMachineArn:
     Description: Conversion state machine ARN
     Value: !Ref ConvertRecipeStateMachine

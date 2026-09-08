@@ -44,4 +44,5 @@ class ConversionJob(BaseModel):
     request: ConversionRequest = Field(..., description="Original conversion request")
     result: Optional[JobResult] = Field(None, description="Conversion result (when completed)")
     error: Optional[JobError] = Field(None, description="Error information (when failed)")
+    userId: Optional[str] = Field(None, description="Cognito user sub that owns this job")
     ttl: int = Field(..., description="DynamoDB TTL attribute (Unix timestamp)")

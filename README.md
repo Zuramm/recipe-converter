@@ -32,43 +32,46 @@ sam build
 sam deploy --guided   # first time; afterward: sam deploy
 ```
 
-Stack outputs include `HttpApiUrl`, `WebSocketUrl`, and `ApiKeySecretArn`.
+Stack outputs include `HttpApiUrl`, `WebSocketUrl`, `UserPoolId`, `UserPoolClientId`, and `CognitoRegion`.
 
-### Authentication (required — public API)
+### Authentication (Cognito — no API key)
 
-All HTTP routes require header `x-api-key`. WebSocket `$connect` requires query `?apiKey=...`.
+The app embeds **public** identifiers only: region, user pool ID, and app client ID (no client secret). Users sign up / sign in with email and password. Amplify Auth or the Cognito SDK stores tokens in the OS keychain and refreshes them. Send the **ID token** (not the access token):
 
-Fetch the generated key after deploy:
+- HTTP: `Authorization: Bearer <idToken>`
+- WebSocket `$connect`: `wss://.../dev?token=<idToken>`
 
-```bash
-aws secretsmanager get-secret-value \
-  --secret-id recipe-converter-api-key-dev \
-  --query SecretString --output text
-```
+Self-signup with email verification. After deploy, delete the leftover Secrets Manager secret `recipe-converter-api-key-dev` and its KMS key if they still exist (orphaned by the auth cutover).
 
 ### Client flow
 
 ```bash
-API_KEY=$(aws secretsmanager get-secret-value --secret-id recipe-converter-api-key-dev --query SecretString --output text)
+# After the user exists and is confirmed:
+AUTH=$(aws cognito-idp initiate-auth \
+  --auth-flow USER_PASSWORD_AUTH \
+  --client-id YOUR_USER_POOL_CLIENT_ID \
+  --auth-parameters USERNAME=you@example.com,PASSWORD='your-password' \
+  --query 'AuthenticationResult.IdToken' --output text)
 BASE=https://YOUR_HTTP_API.execute-api.eu-central-1.amazonaws.com
 
 curl -X POST "$BASE/convert" \
   -H "Content-Type: application/json" \
-  -H "x-api-key: $API_KEY" \
+  -H "Authorization: Bearer $AUTH" \
   -d '{"url":"https://example.com/recipe","language":"en","model":"haiku"}'
 ```
 
-1. `POST /convert` with `x-api-key` → `{ jobId, status, websocketUrl }`
-2. Connect to `wss://.../dev?apiKey=YOUR_KEY`, send `{"action":"subscribe","jobId":"..."}`
+1. `POST /convert` with `Authorization: Bearer <idToken>` → `{ jobId, status, websocketUrl }`
+2. Connect to `wss://.../dev?token=<idToken>`, send `{"action":"subscribe","jobId":"..."}`
 3. Receive status events: `{ jobId, status, updatedAt }`
-4. On `completed`/`failed`, `GET /status/{jobId}` with `x-api-key` for the full body
-5. Polling `GET /status/{jobId}` with `x-api-key` remains a fallback
+4. On `completed`/`failed`, `GET /status/{jobId}` with the same Bearer token for the full body
+5. Polling `GET /status/{jobId}` remains a fallback
+6. Jobs are private to the signed-in account
 
 ## Running Locally
 
 ### Option 1: Run as HTTP Server (API smoke tests)
 
-Uses the in-process converter (Bedrock via your AWS credentials). Step Functions / WebSocket need a deployed stack.
+Uses the in-process converter (Bedrock via your AWS credentials). Step Functions / WebSocket need a deployed stack. Local HTTP is unauthenticated (a synthetic user is injected).
 
 ```bash
 source .venv/bin/activate

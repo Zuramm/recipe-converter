@@ -64,6 +64,9 @@ def _job_to_dynamodb_item(job: ConversionJob) -> dict:
             error_dict["details"] = {"S": json.dumps(job.error.details)}
         item["error"] = {"M": error_dict}
 
+    if job.userId:
+        item["userId"] = {"S": job.userId}
+
     # Add GSI attributes for duplicate detection
     item["url"] = {"S": str(job.request.url)}
     # Store id-language as url#language since we don't have a separate id field
@@ -143,16 +146,18 @@ def _dynamodb_item_to_job(item: dict) -> ConversionJob:
         request=request,
         result=result,
         error=error,
+        userId=get_optional_str("userId"),
         ttl=int(item["ttl"]["N"]),
     )
 
 
-def create_job(request: ConversionRequest) -> ConversionJob:
+def create_job(request: ConversionRequest, user_id: str) -> ConversionJob:
     """
     Create a new conversion job in DynamoDB.
 
     Args:
         request: Conversion request
+        user_id: Cognito user sub that owns the job
 
     Returns:
         Created ConversionJob instance
@@ -169,6 +174,7 @@ def create_job(request: ConversionRequest) -> ConversionJob:
         request=request,
         result=None,
         error=None,
+        userId=user_id,
         ttl=ttl_timestamp,
     )
 
@@ -386,13 +392,14 @@ def update_job_status(
             raise
 
 
-def find_duplicate_job(url: str, language: str) -> Optional[ConversionJob]:
+def find_duplicate_job(url: str, language: str, user_id: str) -> Optional[ConversionJob]:
     """
-    Find existing job by URL and language using GSI.
+    Find existing job by owner, URL, and language using GSI.
 
     Args:
         url: Recipe URL
         language: Language code
+        user_id: Cognito user sub
 
     Returns:
         Existing ConversionJob if found, None otherwise
@@ -404,14 +411,14 @@ def find_duplicate_job(url: str, language: str) -> Optional[ConversionJob]:
     try:
         response = dynamodb.query(
             TableName=table_name,
-            IndexName="url-id-language-index",
-            KeyConditionExpression="#url = :url AND #id_lang = :id_lang",
+            IndexName="userId-id-language-index",
+            KeyConditionExpression="#userId = :userId AND #id_lang = :id_lang",
             ExpressionAttributeNames={
-                "#url": "url",
+                "#userId": "userId",
                 "#id_lang": "id-language",
             },
             ExpressionAttributeValues={
-                ":url": {"S": url},
+                ":userId": {"S": user_id},
                 ":id_lang": {"S": id_language_key},
             },
         )
@@ -474,20 +481,22 @@ def find_duplicate_job(url: str, language: str) -> Optional[ConversionJob]:
             raise
 
 
-def create_job_or_return_existing(request: ConversionRequest) -> ConversionJob:
+def create_job_or_return_existing(request: ConversionRequest, user_id: str) -> ConversionJob:
     """
     Create a new job or return existing job if duplicate found.
 
-    Checks for existing jobs with same URL and language before creating.
+    Checks for existing jobs with same owner, URL, and language before creating.
 
     Args:
         request: Conversion request
+        user_id: Cognito user sub
 
     Returns:
         ConversionJob instance (newly created or existing)
     """
-    # Check for duplicate job
-    existing_job = find_duplicate_job(url=str(request.url), language=request.language)
+    existing_job = find_duplicate_job(
+        url=str(request.url), language=request.language, user_id=user_id
+    )
 
     if existing_job:
         logger.info(
@@ -496,9 +505,9 @@ def create_job_or_return_existing(request: ConversionRequest) -> ConversionJob:
                 "job_id": existing_job.jobId,
                 "url": str(request.url),
                 "language": request.language,
+                "user_id": user_id,
             },
         )
         return existing_job
 
-    # Create new job
-    return create_job(request)
+    return create_job(request, user_id)

@@ -33,6 +33,13 @@ def lambda_event_from_flask_request(flask_request):
         "requestContext": {
             "requestId": "local-request-id",
             "stage": "local",
+            "authorizer": {
+                "jwt": {
+                    "claims": {
+                        "sub": "local",
+                    }
+                }
+            },
         },
     }
 

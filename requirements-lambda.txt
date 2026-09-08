@@ -6,3 +6,4 @@ beautifulsoup4>=4.12.0
 readability-lxml>=0.8.1
 python-dotenv>=1.0.0
 boto3>=1.34.0
+PyJWT[crypto]>=2.8.0

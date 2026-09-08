@@ -1,11 +1,12 @@
 <!--
 Sync Impact Report:
-Version change: 1.0.0 → 1.1.0 (new principle added)
+Version change: 1.1.0 → 1.2.0 (non-goals amended)
 Modified principles: N/A
-Added sections: Core Principles VI. Commit Often
+Added sections: N/A
 Removed sections: N/A
+Modified sections: Non-Goals — user authentication and per-user job isolation are in scope; full multi-tenant product remains out of scope
 Templates requiring updates:
-  ✅ plan-template.md - Constitution Check section updated with new principle
+  ✅ plan-template.md - No constitution Check wording change required
   ✅ spec-template.md - No direct constitution references, compatible
   ✅ tasks-template.md - No direct constitution references, compatible
 Follow-up TODOs: None
@@ -91,14 +92,14 @@ When choosing between options, prioritize in this order:
 
 The following are explicitly out of scope for this project:
 
--   Multi-tenancy or user authentication
+-   Full multi-tenancy (orgs, roles, billed tenants). Cognito email/password auth and per-user job isolation are in scope.
 -   High availability or load balancing
 -   Complex retry mechanisms (simple single retry is acceptable)
 -   Real-time WebSocket updates
 -   Image preprocessing/OCR optimization
 -   Recipe recommendation engine
 
-**Rationale**: These features add complexity without providing value for the single-user, personal testing use case. Focus remains on core recipe conversion functionality.
+**Rationale**: Full multi-tenant product features add complexity without providing value at this scale. Cognito accounts and per-user jobs are required for the app client. Focus remains on core recipe conversion.
 
 ## Governance
 
@@ -125,4 +126,4 @@ This constitution supersedes all other development practices and guidelines. All
 -   Reference this constitution when making architectural decisions
 -   When in doubt, choose the simpler option that still meets functional requirements
 
-**Version**: 1.1.0 | **Ratified**: 2025-01-27 | **Last Amended**: 2025-11-16
+**Version**: 1.2.0 | **Ratified**: 2025-01-27 | **Last Amended**: 2026-09-09

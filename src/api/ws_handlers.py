@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import boto3
 from botocore.exceptions import ClientError
@@ -36,17 +36,33 @@ def _apigw_management_client():
     )
 
 
+def _authorizer_user_id(event: Dict[str, Any]) -> Optional[str]:
+    authorizer = (event.get("requestContext") or {}).get("authorizer") or {}
+    sub = authorizer.get("sub")
+    if sub:
+        return str(sub)
+    claims = (authorizer.get("jwt") or {}).get("claims") or {}
+    sub = claims.get("sub")
+    return str(sub) if sub else None
+
+
 def connect(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     connection_id = event["requestContext"]["connectionId"]
+    user_id = _authorizer_user_id(event)
+    if not user_id:
+        logger.warning("WebSocket connect missing user", extra={"connection_id": connection_id})
+        return {"statusCode": 401, "body": "unauthorized"}
+
     ttl = int(time.time()) + CONNECTION_TTL_SECONDS
     get_dynamodb_client().put_item(
         TableName=_connections_table(),
         Item={
             "connectionId": {"S": connection_id},
+            "userId": {"S": user_id},
             "ttl": {"N": str(ttl)},
         },
     )
-    logger.info("WebSocket connected", extra={"connection_id": connection_id})
+    logger.info("WebSocket connected", extra={"connection_id": connection_id, "user_id": user_id})
     return {"statusCode": 200, "body": "connected"}
 
 
@@ -62,6 +78,11 @@ def disconnect(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
 
 def subscribe(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     connection_id = event["requestContext"]["connectionId"]
+    user_id = _authorizer_user_id(event)
+    if not user_id:
+        logger.warning("WebSocket subscribe missing user", extra={"connection_id": connection_id})
+        return {"statusCode": 401, "body": "unauthorized"}
+
     try:
         body = json.loads(event.get("body") or "{}")
     except json.JSONDecodeError:
@@ -71,31 +92,37 @@ def subscribe(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     if not job_id:
         return {"statusCode": 400, "body": "jobId required"}
 
+    job = get_job(job_id)
+    if not job or job.userId != user_id:
+        logger.warning(
+            "WebSocket subscribe denied",
+            extra={"connection_id": connection_id, "job_id": job_id, "user_id": user_id},
+        )
+        return {"statusCode": 404, "body": "job not found"}
+
     ttl = int(time.time()) + CONNECTION_TTL_SECONDS
     get_dynamodb_client().put_item(
         TableName=_connections_table(),
         Item={
             "connectionId": {"S": connection_id},
+            "userId": {"S": user_id},
             "jobId": {"S": job_id},
             "ttl": {"N": str(ttl)},
         },
     )
 
-    # Push current status if job already exists
-    job = get_job(job_id)
-    if job:
-        _post_to_connection(
-            connection_id,
-            {
-                "jobId": job.jobId,
-                "status": job.status.value,
-                "updatedAt": job.updatedAt.isoformat(),
-            },
-        )
+    _post_to_connection(
+        connection_id,
+        {
+            "jobId": job.jobId,
+            "status": job.status.value,
+            "updatedAt": job.updatedAt.isoformat(),
+        },
+    )
 
     logger.info(
         "WebSocket subscribed",
-        extra={"connection_id": connection_id, "job_id": job_id},
+        extra={"connection_id": connection_id, "job_id": job_id, "user_id": user_id},
     )
     return {"statusCode": 200, "body": "subscribed"}
 

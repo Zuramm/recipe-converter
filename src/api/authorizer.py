@@ -1,78 +1,75 @@
-"""API Gateway Lambda authorizer — shared API key for HTTP + WebSocket."""
+"""API Gateway Lambda authorizer — Cognito ID tokens for WebSocket $connect."""
 
 from __future__ import annotations
 
 import os
-import secrets
-import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
-import boto3
-from botocore.exceptions import ClientError
+import jwt
+from jwt import PyJWKClient
 
 from src.utils.logging import get_logger, setup_logging
 
 setup_logging()
 logger = get_logger(__name__)
 
-_cached_key: Optional[str] = None
-_cached_at: float = 0.0
-_CACHE_TTL_SECONDS = 300
+_jwks_clients: Dict[Tuple[str, str], PyJWKClient] = {}
 
 
-def _load_expected_key() -> str:
-    """Load API key from env override or Secrets Manager (cached)."""
-    global _cached_key, _cached_at
-
-    env_key = os.getenv("API_KEY")
-    if env_key:
-        return env_key
-
-    now = time.time()
-    if _cached_key is not None and (now - _cached_at) < _CACHE_TTL_SECONDS:
-        return _cached_key
-
-    secret_arn = os.getenv("API_KEY_SECRET_ARN")
-    if not secret_arn:
-        raise RuntimeError("API_KEY_SECRET_ARN or API_KEY must be set")
-
-    client = boto3.client("secretsmanager", region_name=os.getenv("AWS_REGION", "eu-central-1"))
-    try:
-        resp = client.get_secret_value(SecretId=secret_arn)
-    except ClientError:
-        logger.exception("Failed to read API key secret")
-        raise
-
-    key = resp.get("SecretString") or ""
-    if not key:
-        raise RuntimeError("API key secret is empty")
-
-    _cached_key = key
-    _cached_at = now
-    return key
+def _cognito_config() -> Tuple[str, str, str, str]:
+    pool_id = os.getenv("COGNITO_USER_POOL_ID")
+    client_id = os.getenv("COGNITO_CLIENT_ID")
+    region = os.getenv("AWS_REGION", "eu-central-1")
+    if not pool_id or not client_id:
+        raise RuntimeError("COGNITO_USER_POOL_ID and COGNITO_CLIENT_ID must be set")
+    issuer = f"https://cognito-idp.{region}.amazonaws.com/{pool_id}"
+    return pool_id, client_id, region, issuer
 
 
-def _extract_provided_key(event: Dict[str, Any]) -> Optional[str]:
+def _get_jwks_client(region: str, pool_id: str) -> PyJWKClient:
+    key = (region, pool_id)
+    client = _jwks_clients.get(key)
+    if client is None:
+        url = f"https://cognito-idp.{region}.amazonaws.com/{pool_id}/.well-known/jwks.json"
+        client = PyJWKClient(url, cache_jwk_set=True)
+        _jwks_clients[key] = client
+    return client
+
+
+def _extract_token(event: Dict[str, Any]) -> Optional[str]:
     headers = {str(k).lower(): v for k, v in (event.get("headers") or {}).items()}
-    if headers.get("x-api-key"):
-        return headers["x-api-key"]
-
     auth = headers.get("authorization") or ""
     if auth.lower().startswith("bearer "):
-        return auth[7:].strip()
+        return auth[7:].strip() or None
 
     qs = event.get("queryStringParameters") or {}
-    return qs.get("apiKey") or qs.get("api_key")
+    return qs.get("token") or qs.get("idToken")
 
 
-def _is_http_api_simple(event: Dict[str, Any]) -> bool:
-    """HTTP API payload format 2.0 with simple responses."""
-    return event.get("version") == "2.0" and event.get("type") == "REQUEST"
+def _decode_id_token(token: str) -> Dict[str, Any]:
+    pool_id, client_id, region, issuer = _cognito_config()
+    signing_key = _get_jwks_client(region, pool_id).get_signing_key_from_jwt(token)
+    payload = jwt.decode(
+        token,
+        signing_key.key,
+        algorithms=["RS256"],
+        audience=client_id,
+        issuer=issuer,
+        options={"require": ["exp", "iss", "aud", "sub"]},
+    )
+    if payload.get("token_use") != "id":
+        raise jwt.InvalidTokenError("token_use must be id")
+    return payload
 
 
-def _policy(effect: str, resource: str) -> Dict[str, Any]:
+def _policy(
+    effect: str,
+    resource: str,
+    principal_id: str = "unauthorized",
+    sub: str = "",
+) -> Dict[str, Any]:
     return {
-        "principalId": "apikey",
+        "principalId": principal_id,
         "policyDocument": {
             "Version": "2012-10-17",
             "Statement": [
@@ -83,27 +80,27 @@ def _policy(effect: str, resource: str) -> Dict[str, Any]:
                 }
             ],
         },
+        "context": {"sub": sub},
     }
 
 
 def authorize(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
-    """Authorize requests that present the shared API key."""
-    provided = _extract_provided_key(event)
-    try:
-        expected = _load_expected_key()
-    except Exception:
-        logger.error("Authorizer misconfigured")
-        if _is_http_api_simple(event):
-            return {"isAuthorized": False}
-        return _policy("Deny", event.get("methodArn") or event.get("routeArn") or "*")
-
-    authorized = bool(provided) and secrets.compare_digest(provided, expected)
-    if not authorized:
-        logger.warning("Unauthorized request")
-
-    if _is_http_api_simple(event):
-        return {"isAuthorized": authorized}
-
-    # WebSocket / IAM-policy authorizer response
+    """Authorize WebSocket $connect requests that present a Cognito ID token."""
     resource = event.get("methodArn") or event.get("routeArn") or "*"
-    return _policy("Allow" if authorized else "Deny", resource)
+    token = _extract_token(event)
+    if not token:
+        logger.warning("Unauthorized request: missing token")
+        return _policy("Deny", resource)
+
+    try:
+        payload = _decode_id_token(token)
+    except Exception:
+        logger.warning("Unauthorized request: invalid token")
+        return _policy("Deny", resource)
+
+    sub = str(payload.get("sub") or "")
+    if not sub:
+        logger.warning("Unauthorized request: token missing sub")
+        return _policy("Deny", resource)
+
+    return _policy("Allow", resource, principal_id=sub, sub=sub)

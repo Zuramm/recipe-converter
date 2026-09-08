@@ -6,6 +6,7 @@ exclude =
     .venv,
     venv,
     .serverless,
+    .aws-sam,
     build,
     dist
 ignore = E203,E501,W503
