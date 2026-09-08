@@ -108,7 +108,7 @@ def current_git_commit(root: Optional[Path] = None) -> Optional[str]:
             timeout=5,
         )
         return result.stdout.strip() or None
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return None
 
 

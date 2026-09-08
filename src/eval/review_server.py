@@ -121,7 +121,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
             case_id = str(data.get("caseId") or data.get("case_id") or "")
             score = int(data.get("score"))
             comment = str(data.get("comment") or "")
-        except (ValueError, TypeError, json.JSONDecodeError):
+        except ValueError, TypeError, json.JSONDecodeError:
             self._error(400, "INVALID_GRADE", "score must be an integer 1-5 and caseId is required")
             return
         if not case_id or score < 1 or score > 5:

@@ -167,7 +167,7 @@ def _parse_amount(amount: Any) -> Optional[dict]:
     if isinstance(amount, dict):
         try:
             number = float(amount.get("value"))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
         return _canonicalize_unit(number, amount.get("unit"))
     if isinstance(amount, bool):

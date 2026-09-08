@@ -105,7 +105,7 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                     model = model.lower()
                     if model not in ["haiku", "sonet"]:
                         model = "sonet"
-            except (json.JSONDecodeError, AttributeError):
+            except json.JSONDecodeError, AttributeError:
                 pass
 
         rate_limiter = get_rate_limiter()

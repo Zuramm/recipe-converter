@@ -113,7 +113,7 @@ def _amount_tuple(ingredient: Dict[str, Any]) -> Optional[Tuple[float, str]]:
         return None
     try:
         return (float(value), str(unit))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
