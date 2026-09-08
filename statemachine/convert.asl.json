@@ -1,0 +1,115 @@
+{
+  "Comment": "Recipe conversion: extract URL, invoke Bedrock, validate with retries",
+  "StartAt": "CheckAndMarkProcessing",
+  "States": {
+    "CheckAndMarkProcessing": {
+      "Type": "Task",
+      "Resource": "${CheckAndMarkProcessingFunctionArn}",
+      "Next": "ExtractRecipe",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "FailJob"
+        }
+      ]
+    },
+    "ExtractRecipe": {
+      "Type": "Task",
+      "Resource": "${ExtractRecipeFunctionArn}",
+      "ResultPath": "$",
+      "Next": "PrepareBedrockInput",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "FailJob"
+        }
+      ]
+    },
+    "PrepareBedrockInput": {
+      "Type": "Task",
+      "Resource": "${PrepareBedrockInputFunctionArn}",
+      "ResultPath": "$",
+      "Next": "InvokeBedrock",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "FailJob"
+        }
+      ]
+    },
+    "InvokeBedrock": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::bedrock:invokeModel",
+      "Parameters": {
+        "ModelId.$": "$.modelId",
+        "ContentType": "application/json",
+        "Input": {
+          "S3Uri.$": "$.inputS3Uri"
+        },
+        "Output": {
+          "S3Uri.$": "$.outputS3Uri"
+        }
+      },
+      "ResultPath": "$.bedrockResult",
+      "TimeoutSeconds": 300,
+      "Next": "ValidateAndDecide",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "FailJob"
+        }
+      ]
+    },
+    "ValidateAndDecide": {
+      "Type": "Task",
+      "Resource": "${ValidateAndDecideFunctionArn}",
+      "ResultPath": "$",
+      "Next": "ConversionChoice",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "FailJob"
+        }
+      ]
+    },
+    "ConversionChoice": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ok",
+          "BooleanEquals": true,
+          "Next": "CompleteJob"
+        },
+        {
+          "And": [
+            {
+              "Variable": "$.ok",
+              "BooleanEquals": false
+            },
+            {
+              "Variable": "$.shouldRetry",
+              "BooleanEquals": true
+            }
+          ],
+          "Next": "PrepareBedrockInput"
+        }
+      ],
+      "Default": "FailJob"
+    },
+    "CompleteJob": {
+      "Type": "Task",
+      "Resource": "${CompleteJobFunctionArn}",
+      "End": true
+    },
+    "FailJob": {
+      "Type": "Task",
+      "Resource": "${FailJobFunctionArn}",
+      "End": true
+    }
+  }
+}

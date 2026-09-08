@@ -49,7 +49,7 @@ class TestConvertEndpoint:
         get_rate_limiter().reset()
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -180,7 +180,7 @@ class TestConvertEndpoint:
         assert "X-Request-ID" in response["headers"]
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -224,7 +224,7 @@ class TestConvertEndpoint:
         assert "jobId" in body
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -285,7 +285,7 @@ class TestConvertEndpoint:
         assert body["error"]["code"] == "INVALID_REQUEST"
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -330,7 +330,7 @@ class TestConvertEndpoint:
         assert len(request_id.split("-")) == 5
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -384,7 +384,7 @@ class TestConvertEndpoint:
             assert created_request.model == "haiku"
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -448,7 +448,7 @@ class TestConvertEndpoint:
         assert body["error"]["code"] == "INVALID_REQUEST"
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -509,7 +509,7 @@ class TestWeightedRateLimiting:
         get_rate_limiter().reset()
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -562,7 +562,7 @@ class TestWeightedRateLimiting:
         assert response["statusCode"] == 429
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -615,7 +615,7 @@ class TestWeightedRateLimiting:
         assert response["statusCode"] == 429
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -709,7 +709,7 @@ class TestBackwardCompatibility:
         get_rate_limiter().reset()
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -761,7 +761,7 @@ class TestBackwardCompatibility:
             assert created_request.model == "sonet"
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
     @patch("src.services.job_service.create_job")
@@ -1075,7 +1075,7 @@ class TestCompleteAsyncWorkflow:
         get_rate_limiter().reset()
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.api.handler.get_job")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")
@@ -1198,7 +1198,7 @@ class TestCompleteAsyncWorkflow:
         assert "X-Poll-Interval" not in status_response["headers"]  # No poll interval for completed
 
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
-    @patch("src.api.handler._invoke_processor_lambda")
+    @patch("src.api.handler._start_conversion_execution")
     @patch("src.api.handler.get_job")
     @patch("src.services.job_service.get_dynamodb_client")
     @patch("src.services.job_service.find_duplicate_job")

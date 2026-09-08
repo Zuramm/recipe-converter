@@ -1,6 +1,6 @@
 # Recipe Converter API
 
-A serverless Python API that converts recipe URLs into structured JSON format using the Claude API.
+A serverless Python API (AWS SAM) that converts recipe URLs into structured JSON using **Amazon Bedrock** (Claude via EU inference profiles), orchestrated with **Step Functions**. Clients get status over **WebSocket** and fetch the full result with `GET /status/{jobId}`.
 
 ## Setup
 
@@ -12,76 +12,79 @@ source .venv/bin/activate
 pip install -r requirements-dev.txt
 ```
 
-2. **Set up environment variables:**
-
-**Option A: Using .env file (recommended for local testing):**
+2. **AWS credentials** (Bedrock + local eval collection):
 
 ```bash
-# Copy example file
 cp .env.example .env
-
-# Edit .env and add your Anthropic API key
-# The test script will automatically load from .env file
+# Configure AWS_PROFILE / credentials for eu-central-1
+# Enable Claude model access in Amazon Bedrock (EU inference profiles)
 ```
 
-**Option B: Set environment variable directly:**
+## Deploy (SAM)
 
 ```bash
-export ANTHROPIC_API_KEY=your_api_key_here
+# Local build uses the same Python as Lambda (3.14 on PATH — your .venv is fine):
+sam build
+
+# Or build in Docker:
+# sam build --use-container
+
+sam deploy --guided   # first time; afterward: sam deploy
 ```
+
+Stack outputs include `HttpApiUrl`, `WebSocketUrl`, and `ApiKeySecretArn`.
+
+### Authentication (required — public API)
+
+All HTTP routes require header `x-api-key`. WebSocket `$connect` requires query `?apiKey=...`.
+
+Fetch the generated key after deploy:
+
+```bash
+aws secretsmanager get-secret-value \
+  --secret-id recipe-converter-api-key-dev \
+  --query SecretString --output text
+```
+
+### Client flow
+
+```bash
+API_KEY=$(aws secretsmanager get-secret-value --secret-id recipe-converter-api-key-dev --query SecretString --output text)
+BASE=https://YOUR_HTTP_API.execute-api.eu-central-1.amazonaws.com
+
+curl -X POST "$BASE/convert" \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: $API_KEY" \
+  -d '{"url":"https://example.com/recipe","language":"en","model":"haiku"}'
+```
+
+1. `POST /convert` with `x-api-key` → `{ jobId, status, websocketUrl }`
+2. Connect to `wss://.../dev?apiKey=YOUR_KEY`, send `{"action":"subscribe","jobId":"..."}`
+3. Receive status events: `{ jobId, status, updatedAt }`
+4. On `completed`/`failed`, `GET /status/{jobId}` with `x-api-key` for the full body
+5. Polling `GET /status/{jobId}` with `x-api-key` remains a fallback
 
 ## Running Locally
 
-### Option 1: Run as HTTP Server (Recommended)
+### Option 1: Run as HTTP Server (API smoke tests)
 
-Start a local HTTP server that mimics the Lambda/API Gateway setup:
+Uses the in-process converter (Bedrock via your AWS credentials). Step Functions / WebSocket need a deployed stack.
 
 ```bash
-# Activate virtual environment
 source .venv/bin/activate
-
-# Install Flask (if not already installed)
-pip install flask
-
-# Set API key (or use .env file)
-export ANTHROPIC_API_KEY=your_api_key_here
-
-# Start the server
+export AWS_REGION=eu-central-1
 python run_local.py
 ```
-
-The server will start on `http://localhost:3000` (or set `PORT` env var to change).
 
 **Test with curl:**
 
 ```bash
-# Default (sonet model)
 curl -X POST http://localhost:3000/convert \
   -H "Content-Type: application/json" \
   -d '{
     "url": "https://example.com/recipe",
-    "id": "recipe-123",
-    "language": "en"
-  }'
-
-# Haiku model (faster, lower rate limit consumption)
-curl -X POST http://localhost:3000/convert \
-  -H "Content-Type: application/json" \
-  -d '{
-    "url": "https://example.com/recipe",
-    "id": "recipe-123",
     "language": "en",
     "model": "haiku"
-  }'
-
-# Sonet model (explicit, higher quality)
-curl -X POST http://localhost:3000/convert \
-  -H "Content-Type: application/json" \
-  -d '{
-    "url": "https://example.com/recipe",
-    "id": "recipe-123",
-    "language": "en",
-    "model": "sonet"
   }'
 ```
 
@@ -303,7 +306,7 @@ export AWS_DEFAULT_REGION=us-east-1
 aws configure --profile recipe-converter
 
 # Use the profile when deploying
-AWS_PROFILE=recipe-converter serverless deploy
+AWS_PROFILE=recipe-converter sam deploy
 ```
 
 ### Step 5: Verify AWS Setup
@@ -334,18 +337,24 @@ If you see errors, check:
 -   IAM user has the required permissions
 -   Region is set correctly
 
-### Step 6: Install Serverless Framework
+### Step 6: Install AWS SAM CLI
+
+Deploy uses **AWS SAM** (Python only — no Node.js / npm).
 
 ```bash
-# Install Serverless Framework globally
-npm install -g serverless
+# macOS (Homebrew)
+brew install aws-sam-cli
 
-# Verify installation
-serverless --version
+# Verify
+sam --version
 
-# Install project dependencies (including serverless-python-requirements plugin)
-npm install
+# Python deps for local work
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
 ```
+
+See [Deploy](#deploy) above for `sam build` / `sam deploy`.
 
 ### Step 7: Verify Required Permissions
 

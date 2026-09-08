@@ -11,8 +11,8 @@ Automatic scores compare field-by-field (ingredient overlap, amounts, step graph
 
 ## Prerequisites
 
-- Python 3.11 venv with project deps (`source .venv/bin/activate`)
-- `ANTHROPIC_API_KEY` for collection only (reports/review/compare/scorer tests do not call Claude)
+- Python 3.14 venv with project deps (`source .venv/bin/activate`)
+- `AWS` credentials configured for `eu-central-1` with Bedrock model access (collection only; reports/review/compare/scorer tests do not call Bedrock)
 - Golden cases in `evals/cases/`
 - Optional recipe renderer command in `evals/config.json`
 

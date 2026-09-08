@@ -9,25 +9,6 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 
-def get_anthropic_api_key() -> str:
-    """
-    Get Anthropic API key from environment variable.
-
-    Returns:
-        API key string
-
-    Raises:
-        ValueError: If ANTHROPIC_API_KEY is not set
-    """
-    api_key = os.getenv("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise ValueError(
-            "ANTHROPIC_API_KEY environment variable is required. "
-            "Set it in your .env file or environment."
-        )
-    return api_key
-
-
 def get_supported_languages() -> List[str]:
     """
     Get list of supported languages from environment variable or default.
@@ -54,22 +35,22 @@ def is_language_supported(language: str) -> bool:
     return language.lower() in supported
 
 
-# Model identifier mapping: user-friendly names to Anthropic API identifiers
+# User-friendly names → Bedrock EU inference profile IDs
 MODEL_IDENTIFIERS = {
-    "haiku": "claude-haiku-4-5",
-    "sonet": "claude-sonnet-4-6",
+    "haiku": "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "sonet": "eu.anthropic.claude-sonnet-4-6",
 }
 
 
 def get_model_identifier(user_model: str) -> str:
     """
-    Get Anthropic API model identifier from user-friendly model name.
+    Get Bedrock inference profile ID from user-friendly model name.
 
     Args:
         user_model: User-friendly model name ("haiku" or "sonet")
 
     Returns:
-        Full Anthropic API model identifier
+        Bedrock EU inference profile ID
 
     Raises:
         ValueError: If user_model is not a valid model name
@@ -79,3 +60,26 @@ def get_model_identifier(user_model: str) -> str:
             f"Invalid model '{user_model}'. Valid models: {list(MODEL_IDENTIFIERS.keys())}"
         )
     return MODEL_IDENTIFIERS[user_model]
+
+
+def get_payload_bucket_name() -> str:
+    """S3 bucket for Bedrock invoke payloads (Step Functions path)."""
+    bucket = os.getenv("PAYLOAD_BUCKET_NAME")
+    if not bucket:
+        raise ValueError("PAYLOAD_BUCKET_NAME environment variable is required")
+    return bucket
+
+
+def get_connections_table_name() -> str:
+    return os.getenv("CONNECTIONS_TABLE_NAME", "recipe-converter-ws-connections-dev")
+
+
+def get_state_machine_arn() -> str:
+    arn = os.getenv("STATE_MACHINE_ARN")
+    if not arn:
+        raise ValueError("STATE_MACHINE_ARN environment variable is required")
+    return arn
+
+
+def get_websocket_url() -> str:
+    return os.getenv("WEBSOCKET_URL", "")

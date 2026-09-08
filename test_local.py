@@ -37,12 +37,6 @@ def create_lambda_event(body: dict) -> dict:
 
 def main():
     """Test the convert endpoint locally."""
-    # Check for API key
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        print("ERROR: ANTHROPIC_API_KEY environment variable is required")
-        print("Set it with: export ANTHROPIC_API_KEY=your_key_here")
-        sys.exit(1)
-
     # Example request
     if len(sys.argv) > 1:
         # Read request from file

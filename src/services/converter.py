@@ -11,7 +11,11 @@ from src.models.response import ConversionResponse, ErrorResponse
 from src.models.recipe import Recipe
 from src.models.validation import ValidationError
 from src.services.url_extractor import extract_recipe_content, URLExtractionError
-from src.services.claude_client import ClaudeClient, ClaudeAPIError
+from src.services.bedrock_client import BedrockClient, BedrockAPIError
+
+# Aliases for older traces/tests
+ClaudeClient = BedrockClient
+ClaudeAPIError = BedrockAPIError
 from src.services.postprocess import postprocess_llm_recipe
 from src.services.validator import (
     validate_json_schema,

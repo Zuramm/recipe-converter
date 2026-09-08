@@ -47,6 +47,10 @@ class JobSubmissionResponse(BaseModel):
     jobId: str = Field(..., description="Unique job identifier")
     status: str = Field(..., description="Current job status")
     message: str = Field(..., description="Human-readable message")
+    websocketUrl: Optional[str] = Field(
+        None,
+        description="WebSocket URL for status updates; fetch result via GET /status/{jobId}",
+    )
 
 
 class JobStatusResponse(BaseModel):

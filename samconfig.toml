@@ -1,0 +1,20 @@
+version = 0.1
+
+[default.global.parameters]
+stack_name = "recipe-converter-api"
+region = "eu-central-1"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = false
+resolve_s3 = true
+parameter_overrides = "Stage=\"dev\" LogLevel=\"INFO\""
+s3_prefix = "recipe-converter-api"
+image_repositories = []
+
+[default.local_start_api.parameters]
+warm_containers = "EAGER"

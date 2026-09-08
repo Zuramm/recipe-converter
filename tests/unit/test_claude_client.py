@@ -1,121 +1,58 @@
-"""Unit tests for Claude client."""
+"""Unit tests for Bedrock client (Claude on Bedrock)."""
 
-from unittest.mock import Mock, patch
+import json
+from unittest.mock import MagicMock, Mock, patch
 
-from src.services.claude_client import (
-    ClaudeClient,
+from src.services.bedrock_client import (
     DEFAULT_SYSTEM_PROMPT,
+    BedrockClient,
     production_prompt_file,
 )
+from src.services.claude_client import ClaudeClient
 
 
-class TestClaudeClientModelSelection:
-    """Test Claude client model selection functionality."""
+def _mock_bedrock_response(text: str, input_tokens: int = 1, output_tokens: int = 1):
+    body = {
+        "content": [{"type": "text", "text": text}],
+        "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens},
+    }
+    mock_response = {"body": MagicMock()}
+    mock_response["body"].read.return_value = json.dumps(body).encode("utf-8")
+    return mock_response
 
-    @patch("src.services.claude_client.Anthropic")
-    @patch("src.services.claude_client.get_anthropic_api_key")
-    def test_client_uses_default_model(self, mock_get_key, mock_anthropic_class):
-        """Test that client defaults to sonet model."""
-        mock_get_key.return_value = "test-api-key"
-        mock_client_instance = Mock()
-        mock_anthropic_class.return_value = mock_client_instance
 
-        ClaudeClient()
-        # After implementation, we should be able to verify model
-        # client = ClaudeClient()
-        # assert client.model == "claude-sonnet-4-20250514"
+class TestBedrockClient:
+    @patch("src.services.bedrock_client.boto3.client")
+    def test_client_alias(self, mock_boto):
+        mock_boto.return_value = Mock()
+        assert isinstance(ClaudeClient(), BedrockClient)
 
-    @patch("src.services.claude_client.Anthropic")
-    @patch("src.services.claude_client.get_anthropic_api_key")
-    def test_client_accepts_model_parameter(self, mock_get_key, mock_anthropic_class):
-        """Test that client can be initialized with specific model."""
-        mock_get_key.return_value = "test-api-key"
-        mock_client_instance = Mock()
-        mock_anthropic_class.return_value = mock_client_instance
+    @patch("src.services.bedrock_client.boto3.client")
+    def test_convert_recipe_uses_prompt_template(self, mock_boto):
+        mock_client = Mock()
+        mock_boto.return_value = mock_client
+        mock_client.invoke_model.return_value = _mock_bedrock_response('{"name": "Test Recipe"}')
 
-        # This test will pass once we implement model parameter support
-        # For now, we're testing the expected behavior
-        ClaudeClient()
-        # After implementation, we should be able to pass model parameter
-        # client = ClaudeClient(model="haiku")
-        # assert client.model == "claude-3-5-haiku-20241022"
-
-    @patch("src.services.claude_client.Anthropic")
-    @patch("src.services.claude_client.get_anthropic_api_key")
-    def test_convert_recipe_uses_model(self, mock_get_key, mock_anthropic_class):
-        """Test that convert_recipe uses the specified model."""
-        mock_get_key.return_value = "test-api-key"
-        mock_client_instance = Mock()
-        mock_anthropic_class.return_value = mock_client_instance
-
-        # Mock the messages.create response
-        mock_message = Mock()
-        mock_message.content = [Mock(text='{"name": "Test Recipe"}')]
-        mock_client_instance.messages.create.return_value = mock_message
-
-        # After implementation, we should be able to pass model
-        # client = ClaudeClient()
-        # result = client.convert_recipe(
-        #     recipe_text="Test recipe", url="https://example.com", language="en", model="haiku"
-        # )
-        # mock_client_instance.messages.create.assert_called_once()
-        # call_args = mock_client_instance.messages.create.call_args
-        # assert call_args.kwargs["model"] == "claude-3-5-haiku-20241022"
-
-    @patch("src.services.claude_client.Anthropic")
-    @patch("src.services.claude_client.get_anthropic_api_key")
-    def test_convert_recipe_maps_model_identifier(self, mock_get_key, mock_anthropic_class):
-        """Test that user-friendly model names are mapped to API identifiers."""
-        mock_get_key.return_value = "test-api-key"
-        mock_client_instance = Mock()
-        mock_anthropic_class.return_value = mock_client_instance
-
-        mock_message = Mock()
-        mock_message.content = [Mock(text='{"name": "Test Recipe"}')]
-        mock_client_instance.messages.create.return_value = mock_message
-
-        # After implementation, test that "haiku" maps to full identifier
-        # client = ClaudeClient()
-        # result = client.convert_recipe(
-        #     recipe_text="Test", url="https://example.com", language="en", model="haiku"
-        # )
-        # call_args = mock_client_instance.messages.create.call_args
-        # assert "claude-3-5-haiku" in call_args.kwargs["model"]
-
-    @patch("src.services.claude_client.Anthropic")
-    @patch("src.services.claude_client.get_anthropic_api_key")
-    def test_convert_recipe_uses_prompt_template(self, mock_get_key, mock_anthropic_class):
-        mock_get_key.return_value = "test-api-key"
-        mock_client_instance = Mock()
-        mock_anthropic_class.return_value = mock_client_instance
-        mock_message = Mock()
-        mock_message.content = [Mock(text='{"name": "Test Recipe"}')]
-        mock_message.usage = Mock(input_tokens=1, output_tokens=1)
-        mock_client_instance.messages.create.return_value = mock_message
-
-        client = ClaudeClient()
+        client = BedrockClient()
         client.convert_recipe(
             recipe_text="Boil pasta.",
             url="https://example.com/pasta",
             language="en",
             prompt_template="TASK {recipe} URL {url} LANG {language}",
         )
-        content = mock_client_instance.messages.create.call_args.kwargs["messages"][0]["content"]
-        assert content == "TASK Boil pasta. URL https://example.com/pasta LANG en"
-        assert "system" not in mock_client_instance.messages.create.call_args.kwargs
+        body = json.loads(mock_client.invoke_model.call_args.kwargs["body"])
+        assert body["messages"][0]["content"] == (
+            "TASK Boil pasta. URL https://example.com/pasta LANG en"
+        )
+        assert "system" not in body
 
-    @patch("src.services.claude_client.Anthropic")
-    @patch("src.services.claude_client.get_anthropic_api_key")
-    def test_convert_recipe_sends_system_prompt(self, mock_get_key, mock_anthropic_class):
-        mock_get_key.return_value = "test-api-key"
-        mock_client_instance = Mock()
-        mock_anthropic_class.return_value = mock_client_instance
-        mock_message = Mock()
-        mock_message.content = [Mock(text='{"name": "Test Recipe"}')]
-        mock_message.usage = Mock(input_tokens=1, output_tokens=1)
-        mock_client_instance.messages.create.return_value = mock_message
+    @patch("src.services.bedrock_client.boto3.client")
+    def test_convert_recipe_sends_system_prompt(self, mock_boto):
+        mock_client = Mock()
+        mock_boto.return_value = mock_client
+        mock_client.invoke_model.return_value = _mock_bedrock_response('{"name": "Test Recipe"}')
 
-        client = ClaudeClient()
+        client = BedrockClient()
         client.convert_recipe(
             recipe_text="Boil pasta.",
             url="https://example.com/pasta",
@@ -123,34 +60,49 @@ class TestClaudeClientModelSelection:
             prompt_template="TASK {recipe}",
             system_prompt="You convert recipes.",
         )
-        kwargs = mock_client_instance.messages.create.call_args.kwargs
-        assert kwargs["system"] == "You convert recipes."
-        assert kwargs["messages"][0]["content"] == "TASK Boil pasta."
+        body = json.loads(mock_client.invoke_model.call_args.kwargs["body"])
+        assert body["system"] == "You convert recipes."
+        assert body["messages"][0]["content"] == "TASK Boil pasta."
         assert client.last_call_meta["system_prompt"] == "You convert recipes."
 
-    @patch("src.services.claude_client.Anthropic")
-    @patch("src.services.claude_client.get_anthropic_api_key")
-    def test_convert_recipe_uses_v4_defaults(self, mock_get_key, mock_anthropic_class):
-        mock_get_key.return_value = "test-api-key"
-        mock_client_instance = Mock()
-        mock_anthropic_class.return_value = mock_client_instance
-        mock_message = Mock()
-        mock_message.content = [Mock(text='{"name": "Test Recipe"}')]
-        mock_message.usage = Mock(input_tokens=1, output_tokens=1)
-        mock_client_instance.messages.create.return_value = mock_message
+    @patch("src.services.bedrock_client.boto3.client")
+    def test_convert_recipe_uses_v4_defaults(self, mock_boto):
+        mock_client = Mock()
+        mock_boto.return_value = mock_client
+        mock_client.invoke_model.return_value = _mock_bedrock_response('{"name": "Test Recipe"}')
 
-        client = ClaudeClient()
+        client = BedrockClient()
         client.convert_recipe(
             recipe_text="Boil pasta.",
             url="https://example.com/pasta",
             language="en",
         )
-        kwargs = mock_client_instance.messages.create.call_args.kwargs
-        assert kwargs["system"] == DEFAULT_SYSTEM_PROMPT
-        content = kwargs["messages"][0]["content"]
+        body = json.loads(mock_client.invoke_model.call_args.kwargs["body"])
+        assert body["system"] == DEFAULT_SYSTEM_PROMPT
+        content = body["messages"][0]["content"]
         assert "<data>\nBoil pasta.\n</data>" in content
         assert "<target_language>\nen\n</target_language>" in content
         assert "<source_url>\nhttps://example.com/pasta\n</source_url>" in content
+        assert (
+            "eu.anthropic.claude-sonnet-4-6" in mock_client.invoke_model.call_args.kwargs["modelId"]
+        )
+
+    @patch("src.services.bedrock_client.boto3.client")
+    def test_convert_recipe_maps_haiku(self, mock_boto):
+        mock_client = Mock()
+        mock_boto.return_value = mock_client
+        mock_client.invoke_model.return_value = _mock_bedrock_response('{"name": "Test"}')
+
+        client = BedrockClient()
+        client.convert_recipe(
+            recipe_text="Boil pasta.",
+            url="https://example.com/pasta",
+            language="en",
+            model="haiku",
+        )
+        model_id = mock_client.invoke_model.call_args.kwargs["modelId"]
+        assert "haiku" in model_id
+        assert model_id.startswith("eu.")
 
     def test_production_prompt_file_round_trips(self, tmp_path):
         from src.eval.store import load_prompt_template

@@ -1,0 +1,573 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Recipe Converter API — SAM, Step Functions, Bedrock, WebSocket
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+  LogLevel:
+    Type: String
+    Default: INFO
+
+Globals:
+  Function:
+    Runtime: python3.14
+    Timeout: 30
+    MemorySize: 512
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        # Do not put STATE_MACHINE_ARN or WEBSOCKET_* here — that creates a
+        # circular dependency with ConvertRecipeStateMachine / WebSocketApi.
+        LOG_LEVEL: !Ref LogLevel
+        STAGE: !Ref Stage
+        JOBS_TABLE_NAME: !Ref JobsTable
+        CONNECTIONS_TABLE_NAME: !Ref ConnectionsTable
+        PAYLOAD_BUCKET_NAME: !Ref PayloadBucket
+
+Resources:
+  ApiKeyKmsKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub KMS key for recipe-converter API key secret (${Stage})
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: EnableRootAccountAdmin
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:aws:iam::${AWS::AccountId}:root
+            Action: kms:*
+            Resource: '*'
+          - Sid: AllowSecretsManager
+            Effect: Allow
+            Principal:
+              Service: secretsmanager.amazonaws.com
+            Action:
+              - kms:Encrypt
+              - kms:Decrypt
+              - kms:ReEncrypt*
+              - kms:GenerateDataKey*
+              - kms:CreateGrant
+              - kms:DescribeKey
+            Resource: '*'
+            Condition:
+              StringEquals:
+                kms:CallerAccount: !Ref AWS::AccountId
+                kms:ViaService: !Sub secretsmanager.${AWS::Region}.amazonaws.com
+
+  ApiKeySecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub recipe-converter-api-key-${Stage}
+      Description: Shared API key for public Recipe Converter HTTP and WebSocket APIs
+      KmsKeyId: !Ref ApiKeyKmsKey
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+        ExcludeCharacters: '"@/\\'
+
+  AuthorizerFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-authorizer
+      Handler: src.api.authorizer.authorize
+      CodeUri: .
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          API_KEY_SECRET_ARN: !Ref ApiKeySecret
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: !Ref ApiKeySecret
+            - Effect: Allow
+              Action:
+                - kms:Decrypt
+                - kms:DescribeKey
+              Resource: !GetAtt ApiKeyKmsKey.Arn
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Stage
+      Auth:
+        DefaultAuthorizer: ApiKeyAuthorizer
+        Authorizers:
+          ApiKeyAuthorizer:
+            FunctionArn: !GetAtt AuthorizerFunction.Arn
+            AuthorizerPayloadFormatVersion: '2.0'
+            EnableSimpleResponses: true
+            Identity:
+              Headers:
+                - x-api-key
+              ReauthorizeEvery: 300
+      CorsConfiguration:
+        AllowOrigins:
+          - '*'
+        AllowHeaders:
+          - Content-Type
+          - X-Api-Key
+          - Authorization
+          - X-Request-ID
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+
+  WebSocketApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub recipe-converter-ws-${Stage}
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: $request.body.action
+
+  WebSocketStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref WebSocketApi
+      StageName: !Ref Stage
+      AutoDeploy: true
+
+  JobsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub recipe-converter-jobs-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: jobId
+          AttributeType: S
+        - AttributeName: url
+          AttributeType: S
+        - AttributeName: id-language
+          AttributeType: S
+      KeySchema:
+        - AttributeName: jobId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: url-id-language-index
+          KeySchema:
+            - AttributeName: url
+              KeyType: HASH
+            - AttributeName: id-language
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        Enabled: true
+        AttributeName: ttl
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+
+  ConnectionsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub recipe-converter-ws-connections-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: connectionId
+          AttributeType: S
+        - AttributeName: jobId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: connectionId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: jobId-index
+          KeySchema:
+            - AttributeName: jobId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        Enabled: true
+        AttributeName: ttl
+
+  PayloadBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub recipe-converter-payloads-${Stage}-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirePayloads
+            Status: Enabled
+            ExpirationInDays: 1
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  ConvertFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-convert
+      Handler: src.api.handler.convert
+      CodeUri: .
+      Events:
+        ConvertApi:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /convert
+            Method: POST
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JobsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - states:StartExecution
+              Resource: !Ref ConvertRecipeStateMachine
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !Ref ConvertRecipeStateMachine
+          WEBSOCKET_URL: !Sub wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}
+
+  GetJobStatusFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-getJobStatus
+      Handler: src.api.handler.get_job_status
+      CodeUri: .
+      Events:
+        StatusApi:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /status/{jobId}
+            Method: GET
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref JobsTable
+
+  CheckAndMarkProcessingFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-checkMark
+      Handler: src.api.sf_handlers.check_and_mark_processing
+      CodeUri: .
+      Timeout: 30
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JobsTable
+
+  ExtractRecipeFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-extract
+      Handler: src.api.sf_handlers.extract_recipe
+      CodeUri: .
+      Timeout: 60
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref JobsTable
+
+  PrepareBedrockInputFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-prepare
+      Handler: src.api.sf_handlers.prepare_bedrock_input
+      CodeUri: .
+      Timeout: 30
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref PayloadBucket
+
+  ValidateAndDecideFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-validate
+      Handler: src.api.sf_handlers.validate_and_decide
+      CodeUri: .
+      Timeout: 60
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref PayloadBucket
+        - S3WritePolicy:
+            BucketName: !Ref PayloadBucket
+
+  CompleteJobFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-complete
+      Handler: src.api.sf_handlers.complete_job
+      CodeUri: .
+      Timeout: 30
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JobsTable
+
+  FailJobFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-fail
+      Handler: src.api.sf_handlers.fail_job
+      CodeUri: .
+      Timeout: 30
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JobsTable
+
+  WsConnectFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-wsConnect
+      Handler: src.api.ws_handlers.connect
+      CodeUri: .
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
+
+  WsDisconnectFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-wsDisconnect
+      Handler: src.api.ws_handlers.disconnect
+      CodeUri: .
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
+
+  WsSubscribeFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-wsSubscribe
+      Handler: src.api.ws_handlers.subscribe
+      CodeUri: .
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref JobsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - execute-api:ManageConnections
+              Resource: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/${Stage}/POST/@connections/*
+      Environment:
+        Variables:
+          WEBSOCKET_MANAGEMENT_ENDPOINT: !Sub https://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}
+
+  NotifyJobStatusFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-notify
+      Handler: src.api.ws_handlers.notify_job_status
+      CodeUri: .
+      Events:
+        JobsStream:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt JobsTable.StreamArn
+            StartingPosition: LATEST
+            BatchSize: 10
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ConnectionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - execute-api:ManageConnections
+              Resource: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/${Stage}/POST/@connections/*
+      Environment:
+        Variables:
+          WEBSOCKET_MANAGEMENT_ENDPOINT: !Sub https://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}
+
+  ConvertRecipeStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub recipe-converter-${Stage}-convert
+      Type: STANDARD
+      DefinitionSubstitutions:
+        CheckAndMarkProcessingFunctionArn: !GetAtt CheckAndMarkProcessingFunction.Arn
+        ExtractRecipeFunctionArn: !GetAtt ExtractRecipeFunction.Arn
+        PrepareBedrockInputFunctionArn: !GetAtt PrepareBedrockInputFunction.Arn
+        ValidateAndDecideFunctionArn: !GetAtt ValidateAndDecideFunction.Arn
+        CompleteJobFunctionArn: !GetAtt CompleteJobFunction.Arn
+        FailJobFunctionArn: !GetAtt FailJobFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref CheckAndMarkProcessingFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ExtractRecipeFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref PrepareBedrockInputFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ValidateAndDecideFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref CompleteJobFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref FailJobFunction
+        - S3ReadPolicy:
+            BucketName: !Ref PayloadBucket
+        - S3WritePolicy:
+            BucketName: !Ref PayloadBucket
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource:
+                - !Sub arn:aws:bedrock:${AWS::Region}::foundation-model/anthropic.*
+                - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*
+                - !Sub arn:aws:bedrock:*::foundation-model/anthropic.*
+      DefinitionUri: statemachine/convert.asl.json
+
+  ConnectIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref WebSocketApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${WsConnectFunction.Arn}/invocations
+
+  DisconnectIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref WebSocketApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${WsDisconnectFunction.Arn}/invocations
+
+  SubscribeIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref WebSocketApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${WsSubscribeFunction.Arn}/invocations
+
+  WsAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref WebSocketApi
+      AuthorizerType: REQUEST
+      Name: ApiKeyAuthorizer
+      AuthorizerUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerFunction.Arn}/invocations
+      IdentitySource:
+        - route.request.querystring.apiKey
+      # AuthorizerResultTtlInSeconds is not allowed for WEBSOCKET APIs
+
+      # HTTP API authorizer invoke permission is created by SAM from HttpApi.Auth.
+      # Only the WebSocket authorizer needs an explicit permission.
+  WsAuthorizerInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AuthorizerFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*
+
+  ConnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref WebSocketApi
+      RouteKey: $connect
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref WsAuthorizer
+      Target: !Sub integrations/${ConnectIntegration}
+
+  DisconnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref WebSocketApi
+      RouteKey: $disconnect
+      AuthorizationType: NONE
+      Target: !Sub integrations/${DisconnectIntegration}
+
+  SubscribeRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref WebSocketApi
+      RouteKey: subscribe
+      AuthorizationType: NONE
+      Target: !Sub integrations/${SubscribeIntegration}
+
+  WsConnectPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref WsConnectFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*
+
+  WsDisconnectPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref WsDisconnectFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*
+
+  WsSubscribePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref WsSubscribeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*
+
+Outputs:
+  HttpApiUrl:
+    Description: HTTP API endpoint
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  WebSocketUrl:
+    Description: WebSocket endpoint (append ?apiKey=YOUR_KEY)
+    Value: !Sub wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}
+  ApiKeySecretArn:
+    Description: Secrets Manager ARN for the shared API key
+    Value: !Ref ApiKeySecret
+  StateMachineArn:
+    Description: Conversion state machine ARN
+    Value: !Ref ConvertRecipeStateMachine
+  JobsTableName:
+    Value: !Ref JobsTable
