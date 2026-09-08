@@ -7,6 +7,8 @@ Auto-generated from all feature plans. Last updated: 2025-11-12
 - N/A (stateless service, no persistent storage required) (003-images-model-selection)
 - Python 3.11 + Pydantic 2.0+, Anthropic SDK, boto3, pytes (004-model-rate-limit)
 - AWS DynamoDB (for job tracking), in-memory rate limiting (004-model-rate-limit)
+- Python 3.11 + Pydantic 2.0+, existing converter/validator/Claude client, pytest; stdlib `argparse`, `http.server`, `json`, `subprocess` (no new hosted eval platform) (006-eval-harness)
+- Local JSON files under `evals/` (cases, runs, optional config). No DynamoDB, no new cloud store (006-eval-harness)
 
 - Python 3.11+ (001-recipe-converter-api)
 
@@ -26,9 +28,9 @@ cd src [ONLY COMMANDS FOR ACTIVE TECHNOLOGIES][ONLY COMMANDS FOR ACTIVE TECHNOLO
 Python 3.11+: Follow standard conventions
 
 ## Recent Changes
+- 006-eval-harness: Added Python 3.11 + Pydantic 2.0+, existing converter/validator/Claude client, pytest; stdlib `argparse`, `http.server`, `json`, `subprocess` (no new hosted eval platform)
 - 004-model-rate-limit: Added Python 3.11 + Pydantic 2.0+, Anthropic SDK, boto3, pytes
 - 003-images-model-selection: Added Python 3.11+
-- 002-async-request-handling: Added Python 3.11
 
 
 <!-- MANUAL ADDITIONS START -->

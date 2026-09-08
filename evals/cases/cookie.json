@@ -1,0 +1,171 @@
+{
+    "caseId": "cookie",
+    "url": "https://based.cooking/chocolate-chip-cookies/",
+    "sourceText": "‚è≤Ô∏è Prep time: 10 min\nüç≥Cook time: 10 min\nüçΩÔ∏è Servings: 4\nIngredients\n230 g melted butter (2 sticks)\n330 g bread flour\n5 g salt\n5 g baking soda\n100-200 g white sugar\n100-200 g brown sugar\n1 egg\n15 g milk\n5 g vanilla\n225 g 50-70% dark chocolate chips or semi-sweet milk chocolate chips\nDirections\nPreheat oven to 375¬∞F\nMix the flour, baking soda, and salt in a bowl\nUsing a mixer or whisk, beat the butter, sugar, eggs, vanilla and milk in a separate bowl for a few mins\nCombine and stir in the dry ingredients, then the chocolate chips\nUse an ice cream scooper or spoon to make uniform balls of cookie dough to the size you like and evenly space them out on a parchment paper lined baking sheet (you may need more than one sheet depending on the size of the cookies)\nBake in the oven one baking sheet at a time for around 8-10 minutes, taking them out when they start to brown\nCool for a few minutes then put them on a cooling rack\nContributor(s)\nmfed3\nMonero:\n48eEMdYtCQaV5wY7wvmxK6jCxKkia9dgpNTMNT1do7RLWXCwWDgSKjN3kiZ6yHbAuAXWgDGN6imnGT9NPeHWD7zX9hSyHu2\nRelated\nDessert\n·\nCookies\n·\nSweet\n·\nChocolate\n",
+    "language": "en",
+    "expectedRecipe": {
+        "id": "1",
+        "name": "Chocolate Chip Cookie",
+        "description": "",
+        "sourceName": "",
+        "sourceUrl": "",
+        "preparationDuration": "PT20M",
+        "cookingDuration": "PT10M",
+        "imageIds": [
+            "0705586042048_422d38e957041c"
+        ],
+        "steps": [
+            {
+                "title": "Preheat",
+                "note": "to 190°C",
+                "ingredients": [],
+                "utensils": [
+                    "oven"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Combine",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "flour",
+                        "amount": {
+                            "value": 33.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "baking soda",
+                        "amount": {
+                            "value": 5.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "salt",
+                        "amount": {
+                            "value": 5.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [
+                    "bowl"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Beat",
+                "note": "until well combined\nthe white to brown sugar ratio can be varied",
+                "ingredients": [
+                    {
+                        "name": "melted butter",
+                        "amount": {
+                            "value": 230.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "white sugar",
+                        "amount": {
+                            "value": 150.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "brown sugar",
+                        "amount": {
+                            "value": 150.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "egg",
+                        "amount": {
+                            "value": 1.0,
+                            "unit": "Piece"
+                        }
+                    },
+                    {
+                        "name": "milk",
+                        "amount": {
+                            "value": 15.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "vanilla",
+                        "amount": {
+                            "value": 5.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [
+                    "mixer or whisk"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Add",
+                "note": "gradually",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    1,
+                    2
+                ]
+            },
+            {
+                "title": "Fold",
+                "note": "until evenly distributed",
+                "ingredients": [
+                    {
+                        "name": "chocolate chips",
+                        "amount": {
+                            "value": 225.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    3
+                ]
+            },
+            {
+                "title": "Scoop",
+                "note": "uniform balls",
+                "ingredients": [],
+                "utensils": [
+                    "spoon"
+                ],
+                "requires": [
+                    4
+                ]
+            },
+            {
+                "title": "Bake",
+                "note": "for 8-10min, until cookies start to brown",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    0,
+                    5
+                ]
+            },
+            {
+                "title": "Cool",
+                "note": "completely",
+                "ingredients": [],
+                "utensils": [
+                    "cooling rack"
+                ],
+                "requires": [
+                    6
+                ]
+            }
+        ]
+    }
+}

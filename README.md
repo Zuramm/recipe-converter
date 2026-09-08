@@ -687,6 +687,23 @@ Default supported languages: `en, de, fr, es, it, pt, nl, pl, ru, ja, ko, zh`
 
 You can customize this by setting the `SUPPORTED_LANGUAGES` environment variable.
 
+## Eval harness
+
+Local tooling to collect conversion traces, score them against golden recipes, grade results in HTML, and compare runs. This is not part of the production API.
+
+```bash
+source .venv/bin/activate
+python -m src.eval collect --model sonet
+python -m src.eval collect --model sonet --prompt evals/prompts/v2.txt
+python -m src.eval collect --model sonet --prompt evals/prompts/anthropic-recomendation.txt
+python -m src.eval dump-prompt -o evals/prompts/v2.txt
+python -m src.eval report <runId>
+python -m src.eval review <runId>
+python -m src.eval compare <runA> <runB>
+```
+
+Golden cases live in `evals/cases/`. Override the conversion prompt with `--prompt` or `promptFile` in `evals/config.json` (`--prompt` wins). Full operator workflow: [specs/006-eval-harness/quickstart.md](specs/006-eval-harness/quickstart.md).
+
 ## Project Structure
 
 ```

@@ -1,0 +1,11 @@
+{
+  "rendererCommand": ["python", "path/to/your_recipe_renderer.py"],
+  "rendererTimeoutSeconds": 10,
+  "amountRelativeTolerance": 0.1,
+  "durationRelativeTolerance": 0.5,
+  "modelPricesUsdPerMTok": {
+    "sonet": { "input": 3.0, "output": 15.0 },
+    "haiku": { "input": 1.0, "output": 5.0 }
+  },
+  "promptFile": null
+}

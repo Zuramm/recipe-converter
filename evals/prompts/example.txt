@@ -1,0 +1,9 @@
+Convert the recipe below into the structured JSON format required by the recipe database.
+
+Recipe:
+{recipe}
+
+Source URL: {url}
+Target language: {language}
+
+Literal JSON braces in examples must be doubled, like {{ "name": "..." }}.

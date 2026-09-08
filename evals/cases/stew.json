@@ -1,0 +1,195 @@
+{
+    "caseId": "stew",
+    "url": "https://based.cooking/beef-stew/",
+    "sourceText": "This is a recipe for a typical Irish stew. This is traditionally made with lamb since it’s cheaper however, beef tastes a lot better and is more readily available in North America I’ve been told. Thisis good if you want to feed a family or if you just want to be lazy and eat the same thing for 2 or 3 days. Besides browning the meat this is really just throwing stuff into a pot in a certain order. This is the kind of dish that tastes better the next day so it’s ideal for making on a Sunday and eating for the next 2 or 3 days.\nServe with mashed potatoes.\nIngredients\nLamb shoulder or beef chuck\nOnion, celery, carrot and garlic\nThyme, rosemary and some bay leaves.\nBeef or\nchicken stock\n(Optional) a bottle of stout or porter for some extra flavour.\nDirections\nCut up the onion, carrot and celery into bite-sized chunks roughly the same size as the meat. The garlic can go in whole.\nBrown the meat on all sides. Get a large pot with some oil and sear the edges of the meat. Do this in batchesand try not to overcrowd the pot. Browning the meat on the outside will give it a much nicer texturewhen you go to eat this and\nshould not be skipped for convenience\n.\nRemove the meat and add in the vegetables. Adding some salt will help remove the moisture in the veg and will help deglaze the caramelised bits at the bottom of the pot.\n(Optional) If you have a Guinness or some other stout add the meat back in an deglaze with about a third of the can. This will add some extra flavour. Wait untilthe alcohol has completely evaporated until you stir or continue.\nAdd back in the meat and add in the stock and herbs. Lower the heat and allow to simmer for about 2 - 2.5 hours.\nAfter 2 hours the stew will be a bit thicker but probably still watery. The easiest thing to do is add some cut up potatoes for the last half hour. The starch will help thicken the stew considerably. Otherwise you can mix a teaspoon of flour with water in a cup and slowly add this to the stew while whisking.\nContributor(s)\nRelated\nIrish\n·\nStew\n·\nLamb\n·\nBeef\n",
+    "language": "en",
+    "expectedRecipe": {
+        "id": "6",
+        "name": "Traditional Beef or Lamb Stew",
+        "description": "",
+        "sourceName": "",
+        "sourceUrl": "",
+        "preparationDuration": "PT20M",
+        "cookingDuration": "PT2H",
+        "imageIds": [
+            "0705586262904_809a7e1b295c9e"
+        ],
+        "steps": [
+            {
+                "title": "Cut",
+                "note": "into bite sized chunks",
+                "ingredients": [
+                    {
+                        "name": "onion",
+                        "amount": {
+                            "value": 1.0,
+                            "unit": "Piece"
+                        }
+                    },
+                    {
+                        "name": "carrot",
+                        "amount": {
+                            "value": 1.0,
+                            "unit": "Piece"
+                        }
+                    },
+                    {
+                        "name": "celery stalk",
+                        "amount": {
+                            "value": 2.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Heat",
+                "note": "medium-high",
+                "ingredients": [],
+                "utensils": [
+                    "pot"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Sear",
+                "note": "in batches; until brown on all sides",
+                "ingredients": [
+                    {
+                        "name": "meat",
+                        "amount": null
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    1
+                ]
+            },
+            {
+                "title": "Remove",
+                "note": "and set aside",
+                "ingredients": [
+                    {
+                        "name": "meat",
+                        "amount": null
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    2
+                ]
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "onion",
+                        "amount": null
+                    },
+                    {
+                        "name": "carrot",
+                        "amount": null
+                    },
+                    {
+                        "name": "celery",
+                        "amount": null
+                    },
+                    {
+                        "name": "garlic",
+                        "amount": null
+                    },
+                    {
+                        "name": "salt",
+                        "amount": null
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    0
+                ]
+            },
+            {
+                "title": "Cook",
+                "note": "until they start to soften",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    4
+                ]
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "stock",
+                        "amount": null
+                    },
+                    {
+                        "name": "thyme",
+                        "amount": null
+                    },
+                    {
+                        "name": "rosemary",
+                        "amount": null
+                    },
+                    {
+                        "name": "bay leaves",
+                        "amount": {
+                            "value": 2.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    5,
+                    3
+                ]
+            },
+            {
+                "title": "Cook",
+                "note": "heat to a simmer; for 2 hours",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    6
+                ]
+            },
+            {
+                "title": "Cut",
+                "note": "into bite sized pieces",
+                "ingredients": [
+                    {
+                        "name": "potatos",
+                        "amount": null
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    7,
+                    8
+                ]
+            },
+            {
+                "title": "Cook",
+                "note": "for 30 minutes",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    9
+                ]
+            }
+        ]
+    }
+}

@@ -11,12 +11,12 @@ class TestModelSelection:
     def test_get_api_model_name_haiku(self):
         """Test getting API model name for haiku."""
         api_name = ModelSelection.get_api_model_name("haiku")
-        assert api_name == "claude-3-5-haiku-20241022"
+        assert api_name == "claude-haiku-4-5"
 
     def test_get_api_model_name_sonet(self):
         """Test getting API model name for sonet."""
         api_name = ModelSelection.get_api_model_name("sonet")
-        assert api_name == "claude-sonnet-4-20250514"
+        assert api_name == "claude-sonnet-4-6"
 
     def test_get_api_model_name_invalid(self):
         """Test that invalid model name raises ValueError."""

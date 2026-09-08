@@ -21,6 +21,73 @@ class URLExtractionError(Exception):
     pass
 
 
+def _as_list(value):
+    """Wrap a single JSON-LD value as a list."""
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return value
+    return [value]
+
+
+def _json_ld_type_includes(node: dict, type_name: str) -> bool:
+    """Return True if @type is type_name or a list containing it."""
+    node_type = node.get("@type", "")
+    if isinstance(node_type, list):
+        return any(type_name in str(item) for item in node_type)
+    return type_name in str(node_type)
+
+
+def _iter_json_ld_nodes(data):
+    """Yield dict nodes from JSON-LD, expanding lists and @graph."""
+    if isinstance(data, dict):
+        yield data
+        graph = data.get("@graph")
+        if graph is not None:
+            yield from _iter_json_ld_nodes(graph)
+    elif isinstance(data, list):
+        for item in data:
+            yield from _iter_json_ld_nodes(item)
+
+
+def _first_string(value) -> str:
+    """Return the first string from a JSON-LD string or list of strings."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list):
+        for item in value:
+            if isinstance(item, str) and item.strip():
+                return item.strip()
+    return ""
+
+
+def _collect_instruction_texts(instructions) -> List[str]:
+    """Flatten HowToSection / HowToStep / ItemList / string instructions."""
+    texts: List[str] = []
+    for instruction in _as_list(instructions):
+        if isinstance(instruction, str):
+            if instruction.strip():
+                texts.append(instruction.strip())
+            continue
+        if not isinstance(instruction, dict):
+            continue
+        nested = instruction.get("itemListElement")
+        if nested is not None:
+            heading = _first_string(instruction.get("name"))
+            if heading:
+                texts.append(heading)
+            texts.extend(_collect_instruction_texts(nested))
+            continue
+        text = _first_string(instruction.get("text"))
+        if text:
+            texts.append(text)
+            continue
+        heading = _first_string(instruction.get("name"))
+        if heading:
+            texts.append(heading)
+    return texts
+
+
 def _extract_from_json_ld(html_content: str) -> Optional[str]:
     """
     Extract recipe content from JSON-LD structured data.
@@ -37,75 +104,52 @@ def _extract_from_json_ld(html_content: str) -> Optional[str]:
 
         for script in json_scripts:
             try:
-                data = json.loads(script.string)
-                # Handle both dict and list formats
-                recipes = []
-                if isinstance(data, dict):
-                    recipes.append(data)
-                elif isinstance(data, list):
-                    recipes.extend([item for item in data if isinstance(item, dict)])
+                raw = script.string if script.string is not None else script.get_text()
+                if not raw or not raw.strip():
+                    continue
+                data = json.loads(raw)
 
-                for recipe_data in recipes:
-                    # Check if this is a Recipe schema
-                    recipe_type = recipe_data.get("@type", "")
-                    if isinstance(recipe_type, str) and "Recipe" in recipe_type:
-                        # Extract recipe name
-                        name = recipe_data.get("name", "")
-                        if isinstance(name, list):
-                            name = name[0] if name else ""
+                for recipe_data in _iter_json_ld_nodes(data):
+                    if not isinstance(recipe_data, dict):
+                        continue
+                    if not _json_ld_type_includes(recipe_data, "Recipe"):
+                        continue
 
-                        # Extract description
-                        description = recipe_data.get("description", "")
-                        if isinstance(description, list):
-                            description = description[0] if description else ""
+                    name = _first_string(recipe_data.get("name", ""))
+                    description = _first_string(recipe_data.get("description", ""))
+                    instruction_texts = _collect_instruction_texts(
+                        recipe_data.get("recipeInstructions")
+                    )
+                    if not instruction_texts:
+                        continue
 
-                        # Extract instructions (steps)
-                        instructions = recipe_data.get("recipeInstructions", [])
-                        if not instructions:
-                            continue
+                    parts = []
+                    if name:
+                        parts.append(name)
+                    if description:
+                        parts.append(description)
+                    parts.extend(instruction_texts)
 
-                        # Build recipe text
-                        parts = []
-                        if name:
-                            parts.append(name)
-                        if description:
-                            parts.append(description)
+                    ingredients = recipe_data.get("recipeIngredient", [])
+                    ingredient_list = [
+                        ingredient
+                        for ingredient in _as_list(ingredients)
+                        if isinstance(ingredient, str) and ingredient.strip()
+                    ]
+                    if ingredient_list:
+                        parts.append(
+                            "\nZutaten:\n" + "\n".join(f"- {ing}" for ing in ingredient_list)
+                        )
 
-                        # Format instructions
-                        instruction_texts = []
-                        for instruction in instructions:
-                            if isinstance(instruction, dict):
-                                text = instruction.get("text", "")
-                                if text:
-                                    instruction_texts.append(text)
-                            elif isinstance(instruction, str):
-                                instruction_texts.append(instruction)
+                    recipe_text = "\n\n".join(parts)
+                    if len(recipe_text.strip()) > 50:
+                        logger.info(
+                            "Extracted recipe from JSON-LD structured data",
+                            extra={"steps": len(instruction_texts), "length": len(recipe_text)},
+                        )
+                        return recipe_text
 
-                        if instruction_texts:
-                            parts.extend(instruction_texts)
-
-                        # Extract ingredients if available
-                        ingredients = recipe_data.get("recipeIngredient", [])
-                        if ingredients:
-                            ingredient_list = []
-                            for ingredient in ingredients:
-                                if isinstance(ingredient, str):
-                                    ingredient_list.append(ingredient)
-                            if ingredient_list:
-                                parts.append(
-                                    "\nZutaten:\n"
-                                    + "\n".join(f"- {ing}" for ing in ingredient_list)
-                                )
-
-                        recipe_text = "\n\n".join(parts)
-                        if len(recipe_text.strip()) > 50:
-                            logger.info(
-                                "Extracted recipe from JSON-LD structured data",
-                                extra={"steps": len(instruction_texts), "length": len(recipe_text)},
-                            )
-                            return recipe_text
-
-            except (json.JSONDecodeError, KeyError, AttributeError) as e:
+            except (json.JSONDecodeError, KeyError, AttributeError, TypeError) as e:
                 logger.debug(
                     "Failed to parse JSON-LD script",
                     extra={"error": str(e)},

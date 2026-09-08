@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://recipe-converter.local/schemas/eval-case.json",
+  "title": "EvalCase",
+  "description": "One golden eval case. Stored as evals/cases/<caseId>.json",
+  "type": "object",
+  "required": ["caseId", "language"],
+  "additionalProperties": false,
+  "properties": {
+    "caseId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "description": "Must match the filename stem"
+    },
+    "url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "sourceText": {
+      "type": "string",
+      "minLength": 1
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2}$"
+    },
+    "expectedRecipe": {
+      "type": ["object", "null"],
+      "description": "Golden structured recipe (production Recipe shape)"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "anyOf": [
+    { "required": ["url"] },
+    { "required": ["sourceText"] }
+  ]
+}

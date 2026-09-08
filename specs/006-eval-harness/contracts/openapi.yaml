@@ -1,0 +1,242 @@
+openapi: 3.0.3
+info:
+  title: Recipe Conversion Eval Review API
+  description: |
+    Local, operator-started HTTP API used by `python -m src.eval review`.
+    It is not part of the production conversion service and is not deployed to Lambda.
+
+    JSON run files under `evals/runs/<runId>/run.json` remain the source of truth.
+    This API serves HTML for human review and writes grades back into that file.
+
+    CLI counterparts (not HTTP):
+      python -m src.eval collect [--model haiku|sonet] [--cases DIR]
+      python -m src.eval report <runId>
+      python -m src.eval compare <runId> <runId> [...runId]
+      python -m src.eval review <runId> [--port 8765]
+  version: "1.0.0"
+
+servers:
+  - url: http://127.0.0.1:8765
+    description: Default local review server
+
+paths:
+  /:
+    get:
+      operationId: getRunReportHtml
+      summary: HTML report for the bound run
+      description: |
+        Renders each case with automatic scores, errors, human grade form,
+        and recipe HTML from the operator renderer (or a per-recipe render error).
+      parameters:
+        - $ref: "#/components/parameters/RunIdQuery"
+      responses:
+        "200":
+          description: HTML report
+          content:
+            text/html:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /run.json:
+    get:
+      operationId: getRunReportJson
+      summary: Full eval run JSON (FR-012)
+      parameters:
+        - $ref: "#/components/parameters/RunIdQuery"
+      responses:
+        "200":
+          description: EvalRun document
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvalRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /grades:
+    post:
+      operationId: saveHumanGrade
+      summary: Save or replace a 1-5 human grade for one case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GradeRequest"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/GradeRequest"
+      responses:
+        "200":
+          description: Grade saved; returns updated case grade and run aggregates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GradeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /compare:
+    get:
+      operationId: getComparisonHtml
+      summary: HTML overview comparison of two or more runs
+      parameters:
+        - name: runs
+          in: query
+          required: true
+          description: Comma-separated run IDs (at least two)
+          schema:
+            type: string
+            example: 20260901T090000Z-sonet,20260901T100000Z-haiku
+      responses:
+        "200":
+          description: HTML comparison (same metrics as terminal compare)
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          description: Fewer than two run IDs; body may still include a single-run summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /compare.json:
+    get:
+      operationId: getComparisonJson
+      summary: Machine-readable comparison (overlap aggregates and deltas)
+      parameters:
+        - name: runs
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Comparison object
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunComparison"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  parameters:
+    RunIdQuery:
+      name: run
+      in: query
+      required: false
+      description: Defaults to the run bound when the server started
+      schema:
+        type: string
+
+  responses:
+    NotFound:
+      description: Run or case not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    BadRequest:
+      description: Invalid grade or query
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    GradeRequest:
+      type: object
+      required: [caseId, score]
+      properties:
+        caseId:
+          type: string
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+          default: ""
+
+    GradeResponse:
+      type: object
+      required: [caseId, humanGrade, aggregates]
+      properties:
+        caseId:
+          type: string
+        humanGrade:
+          $ref: "#/components/schemas/HumanGrade"
+        aggregates:
+          type: object
+          additionalProperties: true
+
+    HumanGrade:
+      type: object
+      required: [score, comment, gradedAt]
+      properties:
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+        gradedAt:
+          type: string
+          format: date-time
+
+    EvalRun:
+      description: See eval-run.schema.json for the full document contract
+      type: object
+      additionalProperties: true
+
+    RunComparison:
+      type: object
+      required: [runIds, overlapCaseIds, unmatchedByRun, perRun, deltas]
+      properties:
+        runIds:
+          type: array
+          items:
+            type: string
+          minItems: 2
+        overlapCaseIds:
+          type: array
+          items:
+            type: string
+        unmatchedByRun:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        perRun:
+          type: object
+          additionalProperties: true
+        deltas:
+          type: object
+          additionalProperties: true
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object

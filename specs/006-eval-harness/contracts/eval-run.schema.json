@@ -1,0 +1,249 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://recipe-converter.local/schemas/eval-run.json",
+  "title": "EvalRun",
+  "description": "Durable collection artifact. Stored as evals/runs/<runId>/run.json. Source of truth for reports and grades.",
+  "type": "object",
+  "required": [
+    "runId",
+    "status",
+    "createdAt",
+    "configuration",
+    "cases",
+    "aggregates"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "runId": { "type": "string", "minLength": 1 },
+    "status": { "type": "string", "enum": ["running", "incomplete", "complete"] },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "completedAt": { "type": ["string", "null"], "format": "date-time" },
+    "configuration": { "$ref": "#/definitions/RunConfiguration" },
+    "cases": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/CaseRecord" }
+    },
+    "aggregates": { "$ref": "#/definitions/RunAggregates" }
+  },
+  "definitions": {
+    "RunConfiguration": {
+      "type": "object",
+      "required": [
+        "model",
+        "apiModel",
+        "temperature",
+        "maxTokens",
+        "amountRelativeTolerance",
+        "durationRelativeTolerance"
+      ],
+      "properties": {
+        "model": { "type": "string" },
+        "apiModel": { "type": "string" },
+        "promptText": { "type": ["string", "null"] },
+        "systemPrompt": { "type": ["string", "null"] },
+        "temperature": { "type": "number" },
+        "maxTokens": { "type": "integer" },
+        "amountRelativeTolerance": { "type": "number" },
+        "durationRelativeTolerance": { "type": "number" },
+        "gitCommit": { "type": ["string", "null"] },
+        "harnessVersion": { "type": "string" },
+        "promptFile": { "type": ["string", "null"] }
+      }
+    },
+    "CaseRecord": {
+      "type": "object",
+      "required": [
+        "caseId",
+        "status",
+        "startedAt",
+        "endedAt",
+        "durationMs",
+        "input",
+        "attempts",
+        "producedRecipe",
+        "error",
+        "scores",
+        "humanGrade"
+      ],
+      "properties": {
+        "caseId": { "type": "string" },
+        "status": { "type": "string", "enum": ["success", "failed"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "input": { "$ref": "#/definitions/CaseInputSnapshot" },
+        "attempts": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/ConversionAttempt" }
+        },
+        "producedRecipe": { "type": ["object", "null"] },
+        "error": {
+          "type": ["object", "null"],
+          "properties": {
+            "code": { "type": "string" },
+            "message": { "type": "string" },
+            "details": { "type": "object" }
+          }
+        },
+        "scores": { "$ref": "#/definitions/AutomaticScores" },
+        "humanGrade": {
+          "oneOf": [
+            { "$ref": "#/definitions/HumanGrade" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "CaseInputSnapshot": {
+      "type": "object",
+      "required": ["language", "usedProvidedSourceText"],
+      "properties": {
+        "url": { "type": ["string", "null"] },
+        "language": { "type": "string" },
+        "usedProvidedSourceText": { "type": "boolean" },
+        "extractedText": { "type": ["string", "null"] },
+        "imageUrls": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "ConversionAttempt": {
+      "type": "object",
+      "required": ["attemptNumber", "rawResponse", "usage"],
+      "properties": {
+        "attemptNumber": { "type": "integer", "minimum": 1 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "rawResponse": { "type": "string" },
+        "parsedRecipe": { "type": ["object", "null"] },
+        "validationErrors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": { "type": "string" },
+              "message": { "type": "string" },
+              "details": { "type": "object" }
+            }
+          }
+        },
+        "retryReason": { "type": ["string", "null"] },
+        "usage": { "$ref": "#/definitions/TokenUsage" }
+      }
+    },
+    "TokenUsage": {
+      "type": "object",
+      "required": ["usageUnavailable"],
+      "properties": {
+        "inputTokens": { "type": ["integer", "null"] },
+        "outputTokens": { "type": ["integer", "null"] },
+        "usageUnavailable": { "type": "boolean" },
+        "estimatedCostUsd": { "type": ["number", "null"] }
+      }
+    },
+    "Metric": {
+      "type": "object",
+      "required": ["value"],
+      "properties": {
+        "value": { "type": ["number", "null"] },
+        "skippedReason": {
+          "type": ["string", "null"],
+          "enum": [
+            null,
+            "no_produced_recipe",
+            "no_expected_recipe",
+            "unparseable_duration",
+            "no_matched_amounts"
+          ]
+        }
+      }
+    },
+    "StringListMetric": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        },
+        "skippedReason": { "type": ["string", "null"] }
+      }
+    },
+    "AutomaticScores": {
+      "type": "object",
+      "required": [
+        "structuralValidity",
+        "ingredientPrecision",
+        "ingredientRecall",
+        "ingredientF1",
+        "missingIngredients",
+        "extraIngredients",
+        "amountMae",
+        "amountMeanRelativeError",
+        "amountUnitMismatches",
+        "stepCountDelta",
+        "stepCountAbsDelta",
+        "dependencyJaccard",
+        "preparationDurationRelativeError",
+        "cookingDurationRelativeError",
+        "durationSimilarity"
+      ],
+      "properties": {
+        "structuralValidity": {
+          "type": "object",
+          "required": ["passed", "errors"],
+          "properties": {
+            "passed": { "type": ["boolean", "null"] },
+            "errors": { "type": "array" },
+            "skippedReason": { "type": ["string", "null"] }
+          }
+        },
+        "ingredientPrecision": { "$ref": "#/definitions/Metric" },
+        "ingredientRecall": { "$ref": "#/definitions/Metric" },
+        "ingredientF1": { "$ref": "#/definitions/Metric" },
+        "missingIngredients": { "$ref": "#/definitions/StringListMetric" },
+        "extraIngredients": { "$ref": "#/definitions/StringListMetric" },
+        "amountMae": { "$ref": "#/definitions/Metric" },
+        "amountMeanRelativeError": { "$ref": "#/definitions/Metric" },
+        "amountUnitMismatches": { "$ref": "#/definitions/Metric" },
+        "stepCountDelta": { "$ref": "#/definitions/Metric" },
+        "stepCountAbsDelta": { "$ref": "#/definitions/Metric" },
+        "dependencyJaccard": { "$ref": "#/definitions/Metric" },
+        "preparationDurationRelativeError": { "$ref": "#/definitions/Metric" },
+        "cookingDurationRelativeError": { "$ref": "#/definitions/Metric" },
+        "durationSimilarity": { "$ref": "#/definitions/Metric" }
+      }
+    },
+    "HumanGrade": {
+      "type": "object",
+      "required": ["score", "comment", "gradedAt"],
+      "properties": {
+        "score": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "comment": { "type": "string" },
+        "gradedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "RunAggregates": {
+      "type": "object",
+      "required": ["caseCount", "successCount", "failedCount"],
+      "properties": {
+        "caseCount": { "type": "integer", "minimum": 0 },
+        "successCount": { "type": "integer", "minimum": 0 },
+        "failedCount": { "type": "integer", "minimum": 0 },
+        "validityRate": { "type": ["number", "null"] },
+        "meanIngredientF1": { "type": ["number", "null"] },
+        "meanAmountMae": { "type": ["number", "null"] },
+        "meanStepCountAbsDelta": { "type": ["number", "null"] },
+        "meanDependencyJaccard": { "type": ["number", "null"] },
+        "meanDurationSimilarity": { "type": ["number", "null"] },
+        "meanDurationMs": { "type": ["number", "null"] },
+        "totalInputTokens": { "type": ["integer", "null"] },
+        "totalOutputTokens": { "type": ["integer", "null"] },
+        "totalEstimatedCostUsd": { "type": ["number", "null"] },
+        "retryRate": { "type": ["number", "null"] },
+        "meanHumanGrade": { "type": ["number", "null"] },
+        "gradedCount": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

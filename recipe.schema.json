@@ -66,7 +66,9 @@
         "Ingredient": {
             "title": "Ingredient Object",
             "type": "object",
-            "required": ["name", "amount"],
+            "required": [
+                "name"
+            ],
             "properties": {
                 "name": {
                     "type": "string",
@@ -80,7 +82,9 @@
                         },
                         {
                             "type": "object",
-                            "required": ["value", "unit"],
+                            "required": [
+                                "value"
+                            ],
                             "properties": {
                                 "value": {
                                     "type": "number",
@@ -91,12 +95,12 @@
                                     "description": "The unit of measure (e.g., 'grams', 'tsp', 'cups')."
                                 }
                             },
-                            "additionalProperties": false
+                            "additionalProperties": true
                         }
                     ]
                 }
             },
-            "additionalProperties": false
+            "additionalProperties": true
         },
         "Step": {
             "title": "Step Object",
@@ -133,15 +137,22 @@
                 },
                 "requires": {
                     "type": "array",
-                    "description": "Array of 0-based step indices that must be completed before this step.",
+                    "description": "Array of step ids or 0-based step indices that must be completed before this step.",
                     "items": {
-                        "type": "integer",
-                        "minimum": 0
+                        "oneOf": [
+                            {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            {
+                                "type": "string"
+                            }
+                        ]
                     }
                 }
             },
-            "additionalProperties": false
+            "additionalProperties": true
         }
     },
-    "additionalProperties": false
+    "additionalProperties": true
 }

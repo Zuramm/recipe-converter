@@ -1,0 +1,329 @@
+{
+    "caseId": "pancake",
+    "url": "https://www.ankerkraut.de/blogs/rezepte/raeucher-lachs-pancakes",
+    "sourceText": "R√§ucherlachs-Pancakes\n\nErlebe mediterranes Flair mit unserer Sizilianischen Caponata. Geschmortes Gem√ºse, karamellisierte Essigreduktion und Mandeln ‚Äì ein aromatisches Fest!\n\nFrischk√§se mit Meerrettich glattr√ºhren, mit Graved Lachs Gew√ºrz und Zitronensaft abschmecken.\n\nAvocados halbieren, vom Kern und der Schale befreien. Avocadofleisch mit einer Gabel fein zerdr√ºcken und mit Salz, Pfeffer und Zitronensaft abschmecken.\n\nZwiebel sch√§len und in Spalten schneiden, mit Wei√üweinessig aufkochen und beiseitestellen.\n\nSpinat waschen. Mehl und Backpulver vermischen, Eier und Buttermilch zugeben und zu einem glatten Teig verr√ºhren. Teig mit Salz und Muskat abschmecken.\n\n√ñl in einer gro√üen Pfanne bei mittlerer Hitze erw√§rmen und darin 8 kleine Pancakes mit einem √ò von ca. 10 cm ausbacken. F√ºr jeden Pancake etwa 2 EL desTeiges f√ºr 2 Min. in der Pfanne ausbacken, bis sich an der Oberfl√§che kleine Bl√§schen bilden. Pancake wenden und noch einmal 2 Min. backen.\n\nPancake mit der Frischk√§secreme bestreichen, mit Avocado, Spinat, Zwiebeln und 50 g Lachs schichten. Vorgang wiederholen, Pancakes √ºbereinanderschichten und servieren.\n\n\nZutaten:\n- 300 g Naturfrischk√§se\n- 3 EL Sahnemeerrettich\n- Ankerkraut Graved Lachs Gew√ºrz\n- 1 Zitrone\n- 2 Avocados\n- Ankerkraut Meersalz fein\n- Ankerkraut 9-Pfeffer-Symphonie\n- 1rote Zwiebel\n- 2 EL Wei√üweinessig\n- 60 g Babyspinat\n- 200 g Weizenmehl (Type 405)\n- 2 TL Backpulver\n- 4 Eier (Gr√∂√üe M)\n- 150 ml Buttermilch\n- Ankerkraut Muskatnuss gemahlen\n- 2 EL Pflanzen√∂l\n- 400 g R√§ucherlachs\n",
+    "language": "en",
+    "expectedRecipe": {
+        "id": "2",
+        "name": "Graved Salmon Pancake Stack with Avocado Cream",
+        "description": "",
+        "sourceName": "",
+        "sourceUrl": "",
+        "preparationDuration": "PT20M",
+        "cookingDuration": "PT25M",
+        "imageIds": [
+            "0711217837376_3247cd1b5f4d12"
+        ],
+        "steps": [
+            {
+                "title": "Mix",
+                "note": "until smooth",
+                "ingredients": [
+                    {
+                        "name": "cream cheese",
+                        "amount": {
+                            "value": 300.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "cream horseradish",
+                        "amount": {
+                            "value": 0.045,
+                            "unit": "Liter"
+                        }
+                    }
+                ],
+                "utensils": [
+                    "bowl"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Season",
+                "note": "to taste",
+                "ingredients": [
+                    {
+                        "name": "graved salmon spice",
+                        "amount": null
+                    },
+                    {
+                        "name": "lemon",
+                        "amount": {
+                            "value": 1.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    0
+                ]
+            },
+            {
+                "title": "Halve",
+                "note": "remove skin and pit",
+                "ingredients": [
+                    {
+                        "name": "avocado",
+                        "amount": {
+                            "value": 2.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Mash",
+                "note": "until smooth",
+                "ingredients": [],
+                "utensils": [
+                    "fork"
+                ],
+                "requires": [
+                    2
+                ]
+            },
+            {
+                "title": "Season",
+                "note": "to taste",
+                "ingredients": [
+                    {
+                        "name": "salt",
+                        "amount": null
+                    },
+                    {
+                        "name": "pepper",
+                        "amount": null
+                    },
+                    {
+                        "name": "lemon juice",
+                        "amount": null
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    3
+                ]
+            },
+            {
+                "title": "Slice",
+                "note": "into rings",
+                "ingredients": [
+                    {
+                        "name": "red onion",
+                        "amount": {
+                            "value": 1.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Boil",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "white wine vinegar",
+                        "amount": {
+                            "value": 0.03,
+                            "unit": "Liter"
+                        }
+                    }
+                ],
+                "utensils": [
+                    "soucepan"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    5,
+                    6
+                ]
+            },
+            {
+                "title": "Wash",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "baby spinach",
+                        "amount": {
+                            "value": 60.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Combine",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "all-purpose flour",
+                        "amount": {
+                            "value": 200.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "baking powder",
+                        "amount": {
+                            "value": 0.01,
+                            "unit": "Liter"
+                        }
+                    }
+                ],
+                "utensils": [
+                    "bowl"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "eggs",
+                        "amount": {
+                            "value": 4.0,
+                            "unit": "Piece"
+                        }
+                    },
+                    {
+                        "name": "buttermilk",
+                        "amount": {
+                            "value": 0.15,
+                            "unit": "Liter"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    9
+                ]
+            },
+            {
+                "title": "Mix",
+                "note": "until smooth",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    10
+                ]
+            },
+            {
+                "title": "Season",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "sea salt",
+                        "amount": null
+                    },
+                    {
+                        "name": "ground nutmeg",
+                        "amount": null
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    11
+                ]
+            },
+            {
+                "title": "Heat",
+                "note": "over medium heat",
+                "ingredients": [
+                    {
+                        "name": "vegetable oil",
+                        "amount": {
+                            "value": 0.03,
+                            "unit": "Liter"
+                        }
+                    }
+                ],
+                "utensils": [
+                    "large frying pan"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Cook",
+                "note": "about 2 tbsp",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    13,
+                    12
+                ]
+            },
+            {
+                "title": "Spread",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    14,
+                    1
+                ]
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    15,
+                    8
+                ]
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    16,
+                    7
+                ]
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "smoked salmon",
+                        "amount": {
+                            "value": 50.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    17
+                ]
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    18,
+                    4
+                ]
+            }
+        ]
+    }
+}

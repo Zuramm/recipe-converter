@@ -1,0 +1,67 @@
+.recipe-table * {
+    box-sizing: border-box;
+}
+
+.recipe-table {
+    margin: 0;
+    padding: 1.5rem;
+    font-family: system-ui, sans-serif;
+    position: relative;
+}
+
+.recipe-table .problems {
+    margin: 0 0 1rem;
+    padding: 0.5rem 0.75rem;
+    background: #fff3f3;
+    color: #8a1f1f;
+    font-size: 0.85rem;
+}
+
+.recipe-table .problems li {
+    margin: 0.15rem 0;
+}
+
+.recipe-table .grid {
+    display: grid;
+    grid-template-columns: repeat(var(--lane-count), 12rem);
+    gap: var(--gap);
+    overflow-x: auto;
+}
+
+.recipe-table .graph {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.recipe-table .step {
+    background: aliceblue;
+    padding: 0.6rem 0.85rem;
+}
+
+.recipe-table .step .title {
+    font-size: 1.2rem;
+    font-weight: 600;
+    margin: 0 0 0.15rem;
+}
+
+.recipe-table .step .idx {
+    display: inline-block;
+    min-width: 1.4em;
+    margin-right: 0.35rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+    opacity: 0.5;
+    font-variant-numeric: tabular-nums;
+}
+
+.recipe-table .step .note {
+    font-style: italic;
+    margin: 0 0 0.15rem;
+}
+
+.recipe-table .step .line {
+    margin: 0;
+    font-size: 0.9rem;
+}

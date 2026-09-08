@@ -1,0 +1,31 @@
+{
+  "name": "Simple Pasta",
+  "description": "A simple pasta recipe",
+  "preparationDuration": "PT10M",
+  "cookingDuration": "PT20M",
+  "sourceUrl": "https://example.com/recipes/pasta",
+  "ingredients": [
+    { "name": "pasta", "amount": { "value": 200, "unit": "Gram" } },
+    { "name": "onion", "amount": { "value": 1, "unit": "Piece" } },
+    { "name": "salt", "amount": null }
+  ],
+  "steps": [
+    {
+      "title": "Chop",
+      "note": "finely",
+      "ingredients": [{ "name": "onion", "amount": { "value": 1, "unit": "Piece" } }],
+      "utensils": ["knife"],
+      "requires": []
+    },
+    {
+      "title": "Boil",
+      "note": "until al dente",
+      "ingredients": [
+        { "name": "pasta", "amount": { "value": 200, "unit": "Gram" } },
+        { "name": "salt", "amount": null }
+      ],
+      "utensils": ["pot"],
+      "requires": [0]
+    }
+  ]
+}

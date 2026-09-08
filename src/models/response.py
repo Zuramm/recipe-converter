@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.models.job import JobError, JobResult
 from src.models.recipe import Recipe
@@ -17,7 +17,7 @@ class ConversionResponse(BaseModel):
 class ErrorDetails(BaseModel):
     """Additional error context."""
 
-    pass  # Additional properties allowed per OpenAPI spec
+    model_config = ConfigDict(extra="allow")
 
 
 class ErrorResponse(BaseModel):

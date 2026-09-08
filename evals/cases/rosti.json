@@ -1,0 +1,276 @@
+{
+    "caseId": "rosti",
+    "url": "https://www.ankerkraut.de/blogs/rezepte/schweizer-roesti",
+    "sourceText": "Schweizer R√∂sti mit knusprigem Gurkensalat\n\nUnsere Interpretation einer Schweizer-Deutschen Salatkombi mit extra Crunch!\n\nKartoffeln sch√§len, waschen und fein reiben.√úbersch√ºssiges Wasser aus der Sch√ºssel mit den Kartoffeln abgie√üen.\n\nZwiebeln sch√§len und reiben. Mit dem Ankerkraut Kartoffelbrei Gew√ºrz zu den Kartoffeln geben undgut vermengen.\n\nAusreichend Butterschmalz oder √ñl in einer Pfanne erhitzen. Mit einem Essl√∂ffel kleine Teighaufen (Durchmesser ca. 8 cm) in die Pfanne geben und bei mittlerer Hitze beidseitig jeweils 5 Min. goldbraun backen.\n\nGurke fein schneiden / in Scheiben raspeln. Mit einem K√ºchentuch etwas Fl√ºssigkeit von den Gurkenscheiben entfernen. Die Zwiebel ebenfalls klein w√ºrfeln.\n\nIn einer Schale den Schmand mit Mayonnaise, Senf, Zitronensaft, 3 TL Ankerkraut Gurkensalat Gew√ºrz, 1 TL Salz, 2 TL Zucker w√ºrzen und gut vermengen.\n\nDie Gurkenscheiben mit dem Dressing und den Zwiebelw√ºrfeln mischen; eine Knoblauchzehe dazu pressen.\n\nDie Schweizer R√∂sti dem Gurkensalat hinzuf√ºgen und sofort genie√üen.\n\n\nZutaten:\n- 500 g Kartoffeln, gro√ü\n- 1 Zwiebel\n- 3 TL Ankerkraut Kartoffelbrei\n- √ñl oder Butterschmalz\n- 2 Gurken\n- 1 Zwiebel\n- 1 Knoblauchzehe\n- 200 g Schmand\n- 2 EL Mayonnaise\n- 1 EL Senf\n- 0,5 Zitrone\n- 2 TL Zucker\n- 1 TL Ankerkraut Meersalz fein\n- 2 TL Ankerkraut Gurkensalat Gew√ºrz\n- Natives Oliven√∂l\n",
+    "language": "en",
+    "expectedRecipe": {
+        "id": "5",
+        "name": "Swiss Rösti with Cucumber Salad",
+        "description": "",
+        "sourceName": "",
+        "sourceUrl": "",
+        "preparationDuration": "PT5M",
+        "cookingDuration": "PT20M",
+        "imageIds": [
+            "0717599585945_e0a4a8aa7851e7"
+        ],
+        "steps": [
+            {
+                "title": "Peel and wash",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "potatoes",
+                        "amount": {
+                            "value": 500.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Grate",
+                "note": "finely",
+                "ingredients": [],
+                "utensils": [
+                    "bowl"
+                ],
+                "requires": [
+                    0
+                ]
+            },
+            {
+                "title": "Drain",
+                "note": "water",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    1
+                ]
+            },
+            {
+                "title": "Grate",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "onion",
+                        "amount": {
+                            "value": 1.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Mix",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    2,
+                    3
+                ]
+            },
+            {
+                "title": "Season",
+                "note": "to taste",
+                "ingredients": [
+                    {
+                        "name": "sea salt",
+                        "amount": null
+                    },
+                    {
+                        "name": "white pepper",
+                        "amount": null
+                    },
+                    {
+                        "name": "nutmeg",
+                        "amount": null
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    4
+                ]
+            },
+            {
+                "title": "Heat",
+                "note": "over medium heat",
+                "ingredients": [
+                    {
+                        "name": "oil or clarified butter",
+                        "amount": null
+                    }
+                ],
+                "utensils": [
+                    "frying pan"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Portion",
+                "note": "about 8cm diameter",
+                "ingredients": [],
+                "utensils": [
+                    "spoon"
+                ],
+                "requires": [
+                    6,
+                    5
+                ]
+            },
+            {
+                "title": "Fry",
+                "note": "for about 5min, until golden brown",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    7
+                ]
+            },
+            {
+                "title": "Slice",
+                "note": "thinly",
+                "ingredients": [
+                    {
+                        "name": "cucumber",
+                        "amount": {
+                            "value": 2.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Remove",
+                "note": "excess moiture",
+                "ingredients": [],
+                "utensils": [
+                    "kitchen towel"
+                ],
+                "requires": [
+                    9
+                ]
+            },
+            {
+                "title": "Dice",
+                "note": "finely",
+                "ingredients": [
+                    {
+                        "name": "onion",
+                        "amount": {
+                            "value": 1.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Mix",
+                "note": "well",
+                "ingredients": [
+                    {
+                        "name": "sour cream",
+                        "amount": {
+                            "value": 200.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "mayonnaise",
+                        "amount": {
+                            "value": 0.03,
+                            "unit": "Liter"
+                        }
+                    },
+                    {
+                        "name": "mustard",
+                        "amount": {
+                            "value": 0.015,
+                            "unit": "Liter"
+                        }
+                    },
+                    {
+                        "name": "lemon juice",
+                        "amount": {
+                            "value": 0.5,
+                            "unit": "Piece"
+                        }
+                    },
+                    {
+                        "name": "dill",
+                        "amount": null
+                    },
+                    {
+                        "name": "black pepper",
+                        "amount": null
+                    },
+                    {
+                        "name": "lemon zest",
+                        "amount": null
+                    },
+                    {
+                        "name": "sea salt",
+                        "amount": null
+                    },
+                    {
+                        "name": "sugar",
+                        "amount": null
+                    }
+                ],
+                "utensils": [
+                    "bowl"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "pressed garlic",
+                        "amount": {
+                            "value": 2.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    10,
+                    11,
+                    12
+                ]
+            },
+            {
+                "title": "Chill",
+                "note": "",
+                "ingredients": [],
+                "utensils": [
+                    "fridge"
+                ],
+                "requires": [
+                    13
+                ]
+            },
+            {
+                "title": "Serve",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    8,
+                    14
+                ]
+            }
+        ]
+    }
+}

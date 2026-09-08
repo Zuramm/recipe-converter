@@ -1,0 +1,226 @@
+{
+    "caseId": "meatball",
+    "url": "https://www.ankerkraut.de/blogs/rezepte/hackballchen-toskana-auflauf-rezept",
+    "sourceText": "Hackb√§llchen Toskana Auflauf\n\nSeid ihr vom Fernweh geplagt? Katapultiert euch mit diesem leckeren Hackb√§llchen Toskana Rezept direkt unter die warme S√ºdsonne und lasst euch diesen Auflauf schmecken!\n\nHackfleisch in eine Sch√ºssel geben. Knoblauchzehe sch√§len, klein schneiden und nach Bedarf mit Salz, Paprika, Pfeffer, Ei und Paniermehl zum Hackfleisch geben. Gut durchkneten, 12 gleichgro√üe Hackb√§llchen formen und in eine Auflaufform geben.\n\nF√ºr die Tomatensauce Sahne, Tomatenmark und st√ºckige Tomaten verr√ºhren. Nach Belieben mit Salz, Paprika, Pfeffer und Zucker abschmecken. Sauce √ºber den Hackb√§llchen verteilen.\n\nBackofen auf 180 ¬∞C Umluft vorheizen.\n\nMozzarella in d√ºnne Scheiben schneiden und √ºber den Hackb√§llchen verteilen.\n\nHackb√§llchen f√ºr 30 ‚Äì 35 Minuten im vorgeheizten Ofen backen. Dazu passen Reis,Kartoffeln oder Nudeln.\n\n\nZutaten:\n- 500 g Hackfleisch\n- 1 Knoblauchzehe\n- Ankerkraut Meersalz\n- Paprika\n- 1 Ei (Gr√∂√üe M)\n- 2 EL Paniermehl\n- 100 g Sahne (30%)\n- 2 EL Tomatenmark\n- 400 g st√ºckige Tomaten\n- Etwas Roh-Rohrzucker\n- 125 g Mozzarella (45 %)\n- Pfeffer\n",
+    "language": "en",
+    "expectedRecipe": {
+        "id": "4",
+        "name": "Meatball Tuscany Casserole",
+        "description": "",
+        "sourceName": "",
+        "sourceUrl": "",
+        "preparationDuration": "PT15M",
+        "cookingDuration": "PT20M",
+        "imageIds": [
+            "0705587284192_4abdbdab75dde6"
+        ],
+        "steps": [
+            {
+                "title": "Peel and chop finely",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "garlic",
+                        "amount": {
+                            "value": 1.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Mix",
+                "note": "until well combined",
+                "ingredients": [
+                    {
+                        "name": "ground beef",
+                        "amount": {
+                            "value": 500.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "salt",
+                        "amount": null
+                    },
+                    {
+                        "name": "paprika pepper",
+                        "amount": null
+                    },
+                    {
+                        "name": "egg",
+                        "amount": {
+                            "value": 1.0,
+                            "unit": "Piece"
+                        }
+                    },
+                    {
+                        "name": "breadcrumbs",
+                        "amount": {
+                            "value": 0.03,
+                            "unit": "Liter"
+                        }
+                    }
+                ],
+                "utensils": [
+                    "bowl"
+                ],
+                "requires": [
+                    0
+                ]
+            },
+            {
+                "title": "Shape",
+                "note": "into 2cm wide meatballs",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    1
+                ]
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [],
+                "utensils": [
+                    "baking dish"
+                ],
+                "requires": [
+                    2
+                ]
+            },
+            {
+                "title": "Mix",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "cream",
+                        "amount": {
+                            "value": 100.0,
+                            "unit": "Gram"
+                        }
+                    },
+                    {
+                        "name": "tomato paste",
+                        "amount": {
+                            "value": 0.03,
+                            "unit": "Liter"
+                        }
+                    },
+                    {
+                        "name": "chopped tomatoes",
+                        "amount": {
+                            "value": 400.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Season",
+                "note": "to taste",
+                "ingredients": [
+                    {
+                        "name": "salt",
+                        "amount": null
+                    },
+                    {
+                        "name": "paprika pepper",
+                        "amount": null
+                    },
+                    {
+                        "name": "sugar",
+                        "amount": null
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    4
+                ]
+            },
+            {
+                "title": "Pour over",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    3,
+                    5
+                ]
+            },
+            {
+                "title": "Preheat",
+                "note": "to 180°C",
+                "ingredients": [],
+                "utensils": [
+                    "oven"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Slice",
+                "note": "thinly",
+                "ingredients": [
+                    {
+                        "name": "mozzarella",
+                        "amount": {
+                            "value": 125.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    6,
+                    8
+                ]
+            },
+            {
+                "title": "Bake",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    7,
+                    9
+                ]
+            },
+            {
+                "title": "Cook",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "rice",
+                        "amount": {
+                            "value": 240.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    10,
+                    11
+                ]
+            }
+        ]
+    }
+}

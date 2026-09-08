@@ -1,0 +1,230 @@
+{
+    "caseId": "turkey",
+    "url": "https://www.chefkoch.de/rezepte/2185151350881557/Sahniges-Putengeschnetzeltes.html",
+    "sourceText": "Sahniges Putengeschnetzeltes von Pappkamerad\n\nSahniges Putengeschnetzeltes - Putenstreifen in einer cremig-fruchtigen Soße. Über 595 Bewertungen und für beliebt befunden.Mit ► Portionsrechner ► Kochbuch ► Video-Tipps!\n\nZubereitung\n\nDie Putenschnitzel in Streifen schneiden, kräftig salzen und pfeffern. Das Sonnenblumenöl in einer großen beschichteten Pfanne erhitzen und die Putenstreifen darin gut anbraten. Währenddessen die Zwiebel in grobe Würfel und die Tomaten in Viertel oder Achtel schneiden (je nach Größe).\n\nDas Tomatenmark zu den Putenstreifen geben und ca. 3 Minuten mitbraten, dabei gelegentlich umrühren. Zwiebeln und Knoblauch dazugeben und ebenfalls braten, bis die Zwiebeln leicht angeröstet sind.\n\nSenf, Olivenöl, Tomaten, Sahne und Schmelzkäse dazugeben und ca. 5 - 10 Minuten bei mittlerer Hitze unter gelegentlichem Rühren köcheln lassen, bis der Käse geschmolzen ist. Mit Paprikapulver, Oregano und Pfeffer abschmecken.\n\nDazu passen Nudeln.\n\n\nZutaten:\n- 300 g Putenschnitzel\n- 1 EL Tomatenmark\n- 1 ELSenf\n- 1 m.-große Zwiebel(n)\n- 200 ml Sahne\n- 250 g Cherrytomate(n) (oder Mini-Rispentomaten)\n- 1 TL, gehäuft Knoblauch (gewürfelt)\n- 25 g Schmelzkäse (Paprika- oder Sahneschmelzkäse)\n- 1 EL Sonnenblumenöl\n- 1 EL Olivenöl\n- Salz und Pfeffer\n- Paprikapulver\n- Oregano\n",
+    "language": "en",
+    "expectedRecipe": {
+        "id": "3",
+        "name": "Creamy Turkey Strips",
+        "description": "",
+        "sourceName": "",
+        "sourceUrl": "",
+        "preparationDuration": "PT15M",
+        "cookingDuration": "PT20M",
+        "imageIds": [
+            "0709989273209_3defefc052043f"
+        ],
+        "steps": [
+            {
+                "title": "Cut",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "turkey strips",
+                        "amount": {
+                            "value": 300.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Season",
+                "note": "generously",
+                "ingredients": [
+                    {
+                        "name": "salt",
+                        "amount": null
+                    },
+                    {
+                        "name": "pepper",
+                        "amount": null
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    0
+                ]
+            },
+            {
+                "title": "Heat",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "frying oil",
+                        "amount": null
+                    }
+                ],
+                "utensils": [
+                    "frying oil"
+                ],
+                "requires": []
+            },
+            {
+                "title": "Fry",
+                "note": "until golden brown",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    1,
+                    2
+                ]
+            },
+            {
+                "title": "Dice",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "onion",
+                        "amount": {
+                            "value": 1.0,
+                            "unit": "Piece"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Quarter",
+                "note": "depending on their size",
+                "ingredients": [
+                    {
+                        "name": "cherry tomatoes",
+                        "amount": {
+                            "value": 250.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": []
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "tomato paste",
+                        "amount": {
+                            "value": 0.015,
+                            "unit": "Liter"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    3
+                ]
+            },
+            {
+                "title": "Fry",
+                "note": "stirring occasionally",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    6
+                ]
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "diced garlic",
+                        "amount": {
+                            "value": 0.005,
+                            "unit": "Liter"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    7,
+                    4
+                ]
+            },
+            {
+                "title": "Fry",
+                "note": "until onions are lightly brown",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    8
+                ]
+            },
+            {
+                "title": "Add",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "mustard",
+                        "amount": {
+                            "value": 0.015,
+                            "unit": "Liter"
+                        }
+                    },
+                    {
+                        "name": "olive oil",
+                        "amount": {
+                            "value": 0.015,
+                            "unit": "Liter"
+                        }
+                    },
+                    {
+                        "name": "cream",
+                        "amount": {
+                            "value": 0.2,
+                            "unit": "Liter"
+                        }
+                    },
+                    {
+                        "name": "cheese",
+                        "amount": {
+                            "value": 25.0,
+                            "unit": "Gram"
+                        }
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    9,
+                    5
+                ]
+            },
+            {
+                "title": "Simmer",
+                "note": "stirring occasionally, until the cheese is melted",
+                "ingredients": [],
+                "utensils": [],
+                "requires": [
+                    10
+                ]
+            },
+            {
+                "title": "Season",
+                "note": "",
+                "ingredients": [
+                    {
+                        "name": "paprika power",
+                        "amount": null
+                    },
+                    {
+                        "name": "oregano",
+                        "amount": null
+                    },
+                    {
+                        "name": "pepper",
+                        "amount": null
+                    }
+                ],
+                "utensils": [],
+                "requires": [
+                    11
+                ]
+            }
+        ]
+    }
+}

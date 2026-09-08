@@ -1,7 +1,12 @@
 """Environment variable management for Recipe Converter API."""
 
 import os
+from pathlib import Path
 from typing import List
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 
 def get_anthropic_api_key() -> str:
@@ -51,8 +56,8 @@ def is_language_supported(language: str) -> bool:
 
 # Model identifier mapping: user-friendly names to Anthropic API identifiers
 MODEL_IDENTIFIERS = {
-    "haiku": "claude-3-5-haiku-20241022",
-    "sonet": "claude-sonnet-4-20250514",
+    "haiku": "claude-haiku-4-5",
+    "sonet": "claude-sonnet-4-6",
 }
 
 

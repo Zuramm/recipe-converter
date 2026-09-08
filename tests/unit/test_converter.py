@@ -215,3 +215,75 @@ class TestConvertRecipe:
             assert mock_client.convert_recipe_with_feedback.called or isinstance(
                 result, ConversionResponse
             )
+
+
+def test_fill_recipe_defaults_source_url_and_ingredients():
+    from src.services.postprocess import fill_recipe_defaults
+
+    data = {
+        "name": "Soup",
+        "description": "x",
+        "preparationDuration": "PT1M",
+        "cookingDuration": "PT2M",
+        "steps": [],
+    }
+    fill_recipe_defaults(data, "https://example.com/recipe")
+    assert data["sourceUrl"] == "https://example.com/recipe"
+    assert data["ingredients"] == []
+
+
+def test_fill_recipe_defaults_does_not_overwrite():
+    from src.services.postprocess import fill_recipe_defaults
+
+    data = {
+        "name": "Soup",
+        "description": "x",
+        "preparationDuration": "PT1M",
+        "cookingDuration": "PT2M",
+        "sourceUrl": "https://kept.example/r",
+        "ingredients": [{"name": "salt", "amount": None}],
+        "steps": [],
+    }
+    fill_recipe_defaults(data, "https://example.com/recipe")
+    assert data["sourceUrl"] == "https://kept.example/r"
+    assert data["ingredients"][0]["name"] == "salt"
+
+
+def test_remap_string_step_ids_in_requires():
+    from src.services.validator import remap_step_requires_to_indices
+
+    data = {
+        "steps": [
+            {"id": "mix-dry", "requires": []},
+            {"id": "beat-wet", "requires": []},
+            {"id": "combine", "requires": ["mix-dry", "beat-wet"]},
+        ]
+    }
+    remap_step_requires_to_indices(data)
+    assert data["steps"][2]["requires"] == [0, 1]
+
+
+def test_remap_keeps_integer_requires():
+    from src.services.validator import remap_step_requires_to_indices
+
+    data = {
+        "steps": [
+            {"id": "mix", "requires": []},
+            {"id": "bake", "requires": [0]},
+        ]
+    }
+    remap_step_requires_to_indices(data)
+    assert data["steps"][1]["requires"] == [0]
+
+
+def test_remap_integer_requires_are_indexes_even_when_ids_are_numeric():
+    from src.services.validator import remap_step_requires_to_indices
+
+    data = {
+        "steps": [
+            {"id": 1, "requires": []},
+            {"id": 2, "requires": [1]},
+        ]
+    }
+    remap_step_requires_to_indices(data)
+    assert data["steps"][1]["requires"] == [1]

@@ -14,6 +14,7 @@ class ValidationError(BaseModel):
         "SHARED_PARENT",
         "CYCLE_DETECTED",
         "NO_ROOT",
+        "POSTPROCESS_ERROR",
     ] = Field(..., description="Error type")
     message: str = Field(..., description="Human-readable error message")
     details: Optional[Dict[str, Any]] = Field(

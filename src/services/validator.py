@@ -1,6 +1,6 @@
 """Recipe validation service for JSON schema and business rules."""
 
-from typing import List
+from typing import Any, Dict, List, Optional
 
 import jsonschema
 from jsonschema import ValidationError as JSONSchemaValidationError
@@ -10,6 +10,65 @@ from src.utils.schema import load_recipe_schema
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+def step_id_map(steps: List[Any]) -> Dict[str, int]:
+    """Map step `id` values to array indexes. First occurrence wins."""
+    mapping: Dict[str, int] = {}
+    for index, step in enumerate(steps):
+        if not isinstance(step, dict):
+            continue
+        sid = step.get("id")
+        if sid is None or sid == "":
+            continue
+        key = str(sid)
+        if key not in mapping:
+            mapping[key] = index
+    return mapping
+
+
+def resolve_require(req: Any, num_steps: int, id_to_index: Dict[str, int]) -> Optional[int]:
+    """Resolve a requires entry to an array index.
+
+    Integers are always 0-based indexes (legacy). Strings match a step id
+    first, then a numeric index.
+    """
+    if isinstance(req, bool):
+        return None
+    if isinstance(req, int):
+        return req if 0 <= req < num_steps else None
+    if isinstance(req, str):
+        if req in id_to_index:
+            return id_to_index[req]
+        text = req.strip()
+        if text.lstrip("-").isdigit():
+            number = int(text)
+            return number if 0 <= number < num_steps else None
+    return None
+
+
+def remap_step_requires_to_indices(recipe_data: dict) -> None:
+    """Rewrite string step ids in ``requires`` to array indexes in place.
+
+    Integer requires stay as indexes. Unknown values are left for later
+    validation to reject.
+    """
+    steps = recipe_data.get("steps")
+    if not isinstance(steps, list):
+        return
+    id_to_index = step_id_map(steps)
+    num_steps = len(steps)
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        requires = step.get("requires")
+        if not isinstance(requires, list):
+            continue
+        remapped = []
+        for req in requires:
+            resolved = resolve_require(req, num_steps, id_to_index)
+            remapped.append(req if resolved is None else resolved)
+        step["requires"] = remapped
 
 
 def validate_json_schema(recipe_data: dict) -> List[ValidationError]:
@@ -30,9 +89,7 @@ def validate_json_schema(recipe_data: dict) -> List[ValidationError]:
     except JSONSchemaValidationError as e:
         error_path = ".".join(str(p) for p in e.path) if e.path else "root"
         error_message = f"JSON schema validation failed at {error_path}: {e.message}"
-        logger.warning(
-            "JSON schema validation failed", extra={"error": error_message, "path": error_path}
-        )
+        logger.warning("JSON schema validation failed at %s: %s", error_path, e.message)
         return [
             ValidationError(
                 type="JSON_SCHEMA_ERROR",
@@ -70,10 +127,12 @@ def validate_indices(recipe_data: dict) -> List[ValidationError]:
 
     num_steps = len(steps)
 
+    id_to_index = step_id_map(steps)
+
     for step_idx, step in enumerate(steps):
         requires = step.get("requires", [])
         for req_idx in requires:
-            if not isinstance(req_idx, int):
+            if isinstance(req_idx, bool):
                 errors.append(
                     ValidationError(
                         type="INVALID_INDEX",
@@ -81,16 +140,31 @@ def validate_indices(recipe_data: dict) -> List[ValidationError]:
                         details={"step_index": step_idx, "invalid_index": req_idx},
                     )
                 )
-            elif req_idx < 0 or req_idx >= num_steps:
+                continue
+            if isinstance(req_idx, int):
+                if req_idx < 0 or req_idx >= num_steps:
+                    errors.append(
+                        ValidationError(
+                            type="INVALID_INDEX",
+                            message=(
+                                f"Step {step_idx} references invalid index {req_idx} "
+                                f"(valid range: 0-{num_steps - 1})"
+                            ),
+                            details={
+                                "step_index": step_idx,
+                                "invalid_index": req_idx,
+                                "valid_range": [0, num_steps - 1],
+                            },
+                        )
+                    )
+                continue
+            resolved = resolve_require(req_idx, num_steps, id_to_index)
+            if resolved is None:
                 errors.append(
                     ValidationError(
                         type="INVALID_INDEX",
-                        message=f"Step {step_idx} references invalid index {req_idx} (valid range: 0-{num_steps - 1})",
-                        details={
-                            "step_index": step_idx,
-                            "invalid_index": req_idx,
-                            "valid_range": [0, num_steps - 1],
-                        },
+                        message=(f"Step {step_idx} has unknown id in requires array: {req_idx}"),
+                        details={"step_index": step_idx, "invalid_index": req_idx},
                     )
                 )
 
@@ -106,6 +180,11 @@ def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
     """
     Validate tree structure: single root, single parents, no cycles (per FR-005).
 
+    The tree is rooted at the unique final step (nothing lists it in
+    ``requires``). Empty ``requires`` marks a leaf that can start immediately;
+    several leaves joining into one root is valid. A step may appear in at
+    most one other step's ``requires`` array.
+
     Args:
         recipe_data: Recipe data as dictionary
 
@@ -119,76 +198,58 @@ def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
         return errors
 
     num_steps = len(steps)
+    id_to_index = step_id_map(steps)
 
-    # Build dependency graph and track in-degree
+    # Edge: prerequisite -> dependent (req_idx is a child of step_idx in the
+    # cooking tree). The root is the unique final step: nothing requires it.
+    # Leaves may have empty requires (parallel starts) and that is allowed.
     adjacency_list = [[] for _ in range(num_steps)]
-    in_degree = [0] * num_steps
+    used_by: List[List[int]] = [[] for _ in range(num_steps)]
 
     for step_idx, step in enumerate(steps):
         requires = step.get("requires", [])
-        for req_idx in requires:
-            if isinstance(req_idx, int) and 0 <= req_idx < num_steps:
-                adjacency_list[req_idx].append(step_idx)  # req_idx -> step_idx edge
-                in_degree[step_idx] += 1
+        for req in requires:
+            req_idx = resolve_require(req, num_steps, id_to_index)
+            if req_idx is not None:
+                adjacency_list[req_idx].append(step_idx)
+                used_by[req_idx].append(step_idx)
 
-    # 1. Root Validation: Count steps with empty requires array (must be exactly 1)
-    root_count = sum(1 for step in steps if not step.get("requires", []))
-    if root_count == 0:
+    # 1. Root: exactly one step that no other step lists in requires
+    root_indices = [idx for idx, parents in enumerate(used_by) if not parents]
+    if not root_indices:
         errors.append(
             ValidationError(
                 type="NO_ROOT",
-                message="No root step found (no step has empty requires array)",
+                message="No root step found (every step is required by another; "
+                "the tree must end in exactly one final step)",
                 details={},
             )
         )
-    elif root_count > 1:
-        root_indices = [idx for idx, step in enumerate(steps) if not step.get("requires", [])]
+    elif len(root_indices) > 1:
         errors.append(
             ValidationError(
                 type="MULTIPLE_ROOTS",
-                message=f"Multiple root steps found: {root_indices}. Must have exactly one root.",
+                message=(
+                    f"Multiple root steps found: {root_indices}. "
+                    "Must have exactly one root (a step that no other step requires)."
+                ),
                 details={"root_indices": root_indices},
             )
         )
 
-    # 2. Parent Validation: Each step must appear in at most one requires array
-    # (This ensures a linear chain structure, not a branching tree)
-    for step_idx in range(num_steps):
-        # Count how many steps reference this step in their requires array
-        reference_count = sum(1 for step in steps if step_idx in step.get("requires", []))
-        is_root = not steps[step_idx].get("requires", [])
-
-        if reference_count > 1:
-            # Multiple references = shared parent (not allowed)
-            referencing_steps = [
-                idx for idx, step in enumerate(steps) if step_idx in step.get("requires", [])
-            ]
+    # 2. Single parent: each non-root appears in exactly one requires array
+    for step_idx, parents in enumerate(used_by):
+        if len(parents) > 1:
             errors.append(
                 ValidationError(
                     type="SHARED_PARENT",
-                    message=f"Step {step_idx} appears in multiple requires arrays: {referencing_steps}. Each step must have a single parent.",
+                    message=(
+                        f"Step {step_idx} appears in multiple requires arrays: {parents}. "
+                        "Each step must have a single parent."
+                    ),
                     details={
                         "step_index": step_idx,
-                        "referencing_steps": referencing_steps,
-                    },
-                )
-            )
-        elif not is_root and reference_count == 0:
-            # This step is not referenced by any other step, but it's not a root
-            # This means it's disconnected (handled by root validation or cycle detection)
-            pass
-        elif not is_root and reference_count != 1:
-            # Non-root step should have exactly one parent
-            referencing_steps = [
-                idx for idx, step in enumerate(steps) if step_idx in step.get("requires", [])
-            ]
-            errors.append(
-                ValidationError(
-                    type="SHARED_PARENT",
-                    message=f"Step {step_idx} appears in {reference_count} requires arrays: {referencing_steps}. Each step must have a single parent.",
-                    details={
-                        "step_index": step_idx,
-                        "referencing_steps": referencing_steps,
+                        "referencing_steps": parents,
                     },
                 )
             )

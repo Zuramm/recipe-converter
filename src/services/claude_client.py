@@ -9,6 +9,143 @@ from src.utils.model_selection import ModelSelection
 
 logger = get_logger(__name__)
 
+DEFAULT_SYSTEM_PROMPT = """<role>
+You are tasked with converting cooking recipes from natural language into a structured JSON format for a recipe database. Your goal is to split up a recipe instructions into single actions like Cut, Wash, Add, Mix, Cook, etc. and find dependencies for these steps.
+</role>
+
+<instructions>
+1. Extract the recipe title, prep time, cook time, ingredients, and step-by-step instructions.
+2. Convert all measurements to metric (grams, milliliters) if they are in imperial.
+3. Breakdown instructions into single action steps
+4. Map out step dependencies ensuring a tree
+5. Write the output as in an output xml tag
+</instructions>
+
+<schema>
+{
+    name: string,
+    description: string,
+    preparationDuration: string, // "1h 12m"
+    cookingDuration: string,
+    sourceName: string,
+    steps: {
+        id: string, // anything "cut-onions", etc
+        title: string,
+        note: string,
+        ingredients: {
+            name: string,
+            amount?: string // you can omit this to mean to taste
+        }[],
+        utensils: string[],
+        requires: string[], // list of step ids
+    }[]
+}
+</schema>
+
+<title_and_note>
+Title = one verb (Cut, Mix, Fry). No "Peel and chop".
+Note = short modifiers only: "finely", "until golden", "8-10 min".
+If a note contains "then", "and", or a second verb, split into more steps.
+Wrong (one step, fat note):
+  title: Mix
+  note: "flour and baking powder, then add eggs and buttermilk, season with salt"
+Right:
+  Combine  [flour, baking powder]
+  Add      [eggs, buttermilk]     requires: [combine]
+  Mix      note: "until smooth"   requires: [add]
+  Season   [salt, nutmeg] amount null   requires: [mix]
+To-taste items belong in ingredients with amount null, not in the note.
+
+Use note only information is added, that is not already implied by the title ingredients, utensils, and requirements.
+All information will be displayed like this and should resemble an instruction: "{title} {note} {...ingredients} using {utensils}".
+Good example:
+  title: Mix
+  note: until smooth
+  ingredients: Salt
+  reads as: Mix until smooth Salt
+Bad example:
+  title: Mix
+  note: Mix salt into dough until smooth
+  ingredients: Salt
+  reads as: Mix Mix salt into dough until smooth Salt
+</title_and_note>
+
+<rules>
+- Show your work: Output any considerations made
+- All string values in the output must be in target language, except for duration and amount.
+- Sort branches by long duration or higher complexity first
+- The steps and their requirements should form a tree, meaning single root and no circles. This means no step should appear more than once in requires.
+- If some part of the food is removed or split during cooking and added later and break the tree rule, note this in both steps note fields and break the connection.
+- The note of a step should be in parallel structure separated by commas. Avoid using note.
+- Less is more. Keep it short and don't repeat information. There is no need to repeat ingredients in title or note. Title should be a single verb. If there's a note should go together like title: Chop, note: finely.
+- If theres a lot in a note split the step up: each step should be the smallest possible action. Don't add a step "Prepare souce" with instructions in the notes. Make it multiple notes: chop, mix, etc.
+</rules>
+
+<example>
+{
+  "name": "Example Recipe Name",
+  "description": "Brief recipe description",
+  "preparationDuration": "15m",
+  "cookingDuration": "30m",
+  "sourceName": "Example Source",
+  "steps": [
+    {
+      "id": "chop-onion",
+      "title": "Chop",
+      "note": "finely",
+      "ingredients": [{"name": "onion", "amount": "1"}],
+      "utensils": ["knife"],
+      "requires": []
+    },
+    {
+      "id": "season",
+      "title": "Season",
+      "note": "",
+      "ingredients": [{"name": "salt"}],
+      "utensils": [],
+      "requires": ["chop-onion"]
+    }
+  ]
+}
+</example>"""
+
+DEFAULT_CONVERSION_PROMPT = """<target_language>
+{language}
+</target_language>
+
+<data>
+{recipe}
+</data>
+
+<source_url>
+{url}
+</source_url>
+"""
+
+
+def production_prompt_file() -> str:
+    """Dump the production prompt in eval file format (system + user)."""
+    return (
+        "===SYSTEM===\n"
+        f"{DEFAULT_SYSTEM_PROMPT.rstrip()}\n"
+        "===USER===\n"
+        f"{DEFAULT_CONVERSION_PROMPT.rstrip()}\n"
+    )
+
+
+def resolve_prompt_defaults(
+    prompt_template: Optional[str], system_prompt: Optional[str]
+) -> tuple[Optional[str], Optional[str]]:
+    """Use the v4 production prompt unless eval/API passed an override.
+
+    A custom user template does not inherit the production system message.
+    """
+    if prompt_template is None:
+        prompt_template = DEFAULT_CONVERSION_PROMPT
+        if system_prompt is None:
+            system_prompt = DEFAULT_SYSTEM_PROMPT
+    return prompt_template, system_prompt
+
 
 class ClaudeAPIError(Exception):
     """Exception raised when Claude API call fails."""
@@ -29,13 +166,38 @@ class ClaudeClient:
         if api_key is None:
             api_key = get_anthropic_api_key()
         self.client = Anthropic(api_key=api_key)
-        self.model = "claude-sonnet-4-20250514"
+        self.model = "claude-sonnet-4-6"
         self.max_tokens = 20000
         # Security: Set timeout for API calls (30 seconds)
         self.timeout = 30.0
+        self.last_call_meta: dict = {
+            "input_tokens": None,
+            "output_tokens": None,
+            "api_model": None,
+            "prompt": None,
+            "system_prompt": None,
+        }
+
+    def _set_last_call_meta(
+        self, message, api_model: str, prompt: str, system_prompt: Optional[str] = None
+    ) -> None:
+        """Record usage and prompt from the latest Messages API call."""
+        usage = getattr(message, "usage", None)
+        self.last_call_meta = {
+            "input_tokens": getattr(usage, "input_tokens", None) if usage is not None else None,
+            "output_tokens": getattr(usage, "output_tokens", None) if usage is not None else None,
+            "api_model": api_model,
+            "prompt": prompt,
+            "system_prompt": system_prompt,
+        }
 
     def _build_conversion_prompt(
-        self, recipe_text: str, url: str, language: str, image_urls: List[str] = None
+        self,
+        recipe_text: str,
+        url: str,
+        language: str,
+        image_urls: List[str] = None,
+        prompt_template: Optional[str] = None,
     ) -> str:
         """
         Build the conversion prompt from template.
@@ -45,164 +207,13 @@ class ClaudeClient:
             url: Source recipe URL
             language: Target language code
             image_urls: Optional list of image URLs found on the recipe page
+            prompt_template: Optional override. Placeholders: {recipe}, {url}, {language}.
 
         Returns:
             Formatted prompt string
         """
-        prompt_template = """You are tasked with converting cooking recipes from natural language into a structured JSON format for a recipe database. You will extract and organize all recipe information according to a specific schema.
-
-Here is the recipe text to convert:
-<recipe_text>
-{recipe}
-</recipe_text>
-
-Here is the target language for all titles and notes in the output:
-<target_language>
-{language}
-</target_language>
-
-Here is the source URL:
-<source_url>
-{url}
-</source_url>
-
-## JSON Schema Requirements
-
-Your output must follow this exact JSON structure:
-
-**Root Object:**
-- `name`: recipe name extracted from the text
-- `description`: brief description of the recipe
-- `preparationDuration`: active working time in ISO 8601 duration format (e.g., "PT10M")
-- `cookingDuration`: total cooking time including preparation in ISO 8601 duration format
-- `sourceName`: name of the source (if available)
-- `sourceUrl`: the provided source URL
-- `steps`: array of step objects
-- `ingredients`: consolidated list of all ingredients used
-
-**Step Object Structure:**
-- `title`: operation name (Cut, Wash, Add, Mix, Cook, etc.) - must be in target language
-- `note`: additional details like duration, technique, or important tips - must be in target language
-- `ingredients`: array of ingredient objects used in this step
-- `utensils`: array of tools/equipment needed for this step
-- `requires`: array of step indices that must be completed before this step
-
-**Ingredient Object Structure:**
-- `name`: ingredient name
-- `amount`: object with `value` (number) and `unit` (string), or null for "to taste" ingredients
-
-## Conversion Rules
-
-**Unit Conversions:**
-Convert all measurements to these base units only:
-- "Piece" for countable items
-- "Gram" for weight measurements
-- "Liter" for volume measurements
-
-Common conversions:
-- 1 tablespoon = 0.015 Liter
-- 1 cup flour = 120 Gram
-- 1 cup liquid = 0.24 Liter
-- If amount is "to taste" or unspecified, set amount to null
-
-**Step Dependencies:**
-- The `requires` array creates a tree structure where each step can only appear once across all requires arrays
-- Order dependencies with longer or more complex branches first
-- If ingredients are removed or split during cooking, note this in the step's note field
-
-**Language Requirements:**
-- All step titles must be in the target language
-- All step notes must be in the target language
-- Ingredient names should remain in their original language unless the target language requires translation
-
-**Notes Guidelines:**
-- Keep notes concise and minimal
-- Only include information not captured in title, ingredients, or utensils
-- Use parallel structure separated by commas
-- Focus on timing, technique, or important cooking details
-
-**Text Encoding:**
-Use Unicode escape sequences for German quotes in JSON:
-- „ becomes \\u201E
-- " becomes \\u201C
-- ‚ becomes \\u201A
-- ' becomes \\u2018
-
-## Process Instructions
-
-Before creating the final JSON, wrap your systematic analysis in <recipe_analysis> tags. Work through these steps methodically - it's OK for this section to be quite long:
-
-1. **Extract Basic Information**: Identify and write out the recipe name, description, preparation time, cooking time, and source information exactly as they appear in the text.
-
-2. **Comprehensive Ingredient Analysis**:
-   - List every ingredient mentioned with original amounts and units
-   - Show the step-by-step conversion calculation for each ingredient to base units (Piece, Gram, Liter)
-   - Note any "to taste" or unspecified amounts that should be set to null
-   - Create the final consolidated ingredients list
-
-3. **Detailed Step Breakdown**:
-   - Read through the recipe and identify each distinct cooking action
-   - For each action, write the appropriate cooking verb title in the target language
-   - List what ingredients, utensils, and techniques are involved in each step
-   - Note any timing, temperature, or technique details for the notes field
-
-4. **Dependency Mapping**:
-   - Map out which steps must be completed before others can begin
-   - Draw out the dependency tree structure to ensure no step appears in multiple requires arrays
-   - Number each step and show its dependencies clearly
-   - Verify the tree structure is valid
-
-5. **Language Compliance Verification**:
-   - Check each step title is in the target language
-   - Check each step note is in the target language
-   - Check each ingredient is in the target language
-   - If translation is needed from the original recipe, show the before/after for titles and notes
-
-6. **Final Requirements Check**:
-   - Verify all ingredients use only Piece, Gram, or Liter units
-   - Confirm step dependencies form a valid tree
-   - Check that all schema requirements are met
-   - Validate JSON structure compliance
-
-Example output structure:
-```json
-{{
-  "name": "Example Recipe Name",
-  "description": "Brief recipe description",
-  "preparationDuration": "PT15M",
-  "cookingDuration": "PT30M",
-  "sourceName": "Example Source",
-  "sourceUrl": "https://example.com/recipe",
-  "steps": [
-    {{
-      "title": "Prepare",
-      "note": "finely, until fragrant",
-      "ingredients": [
-        {{
-          "name": "onion",
-          "amount": {{
-            "value": 1,
-            "unit": "Piece"
-          }}
-        }}
-      ],
-      "utensils": ["knife", "cutting board"],
-      "requires": []
-    }}
-  ],
-  "ingredients": [
-    {{
-      "name": "onion",
-      "amount": {{
-        "value": 1,
-        "unit": "Piece"
-      }}
-    }}
-  ]
-}}
-```
-
-Now convert the provided recipe following all requirements above."""
+        if prompt_template is None:
+            prompt_template = DEFAULT_CONVERSION_PROMPT
 
         # Add image URLs section if available
         if image_urls:
@@ -232,6 +243,8 @@ Prioritize the most relevant recipe images. Include relevant image URLs in the `
         language: str,
         model: str = "sonet",
         image_urls: List[str] = None,
+        prompt_template: Optional[str] = None,
+        system_prompt: Optional[str] = None,
     ) -> str:
         """
         Convert recipe text to structured JSON using Claude API.
@@ -242,6 +255,8 @@ Prioritize the most relevant recipe images. Include relevant image URLs in the `
             language: Target language code
             model: AI model to use ("haiku" or "sonet"). Defaults to "sonet".
             image_urls: Optional list of image URLs found on the recipe page
+            prompt_template: Optional user-message override for eval runs.
+            system_prompt: Optional system message for eval runs.
 
         Returns:
             JSON string response from Claude API
@@ -253,6 +268,8 @@ Prioritize the most relevant recipe images. Include relevant image URLs in the `
             # Map user-friendly model name to API identifier
             api_model = ModelSelection.get_api_model_name(model)
 
+            prompt_template, system_prompt = resolve_prompt_defaults(prompt_template, system_prompt)
+
             logger.info(
                 "Calling Claude API for recipe conversion",
                 extra={
@@ -260,26 +277,27 @@ Prioritize the most relevant recipe images. Include relevant image URLs in the `
                     "model": model,
                     "api_model": api_model,
                     "image_count": len(image_urls) if image_urls else 0,
+                    "has_system_prompt": bool(system_prompt),
                 },
             )
 
-            prompt = self._build_conversion_prompt(recipe_text, url, language, image_urls)
+            prompt = self._build_conversion_prompt(
+                recipe_text, url, language, image_urls, prompt_template=prompt_template
+            )
 
-            # Include prefill assistant response to guide Claude to start with recipe_analysis
             messages = [
                 {"role": "user", "content": prompt},
-                {
-                    "role": "assistant",
-                    "content": [{"type": "text", "text": "<recipe_analysis>"}],
-                },
             ]
 
-            message = self.client.messages.create(
-                model=api_model,
-                max_tokens=self.max_tokens,
-                temperature=1,
-                messages=messages,
-            )
+            create_kwargs = {
+                "model": api_model,
+                "max_tokens": self.max_tokens,
+                "messages": messages,
+            }
+            if system_prompt:
+                create_kwargs["system"] = system_prompt
+            message = self.client.messages.create(**create_kwargs)
+            self._set_last_call_meta(message, api_model, prompt, system_prompt=system_prompt)
 
             logger.debug(f"Claude API response: {message}")
 
@@ -309,6 +327,8 @@ Prioritize the most relevant recipe images. Include relevant image URLs in the `
         conversation_history: Optional[List[dict]] = None,
         validation_errors: Optional[str] = None,
         image_urls: List[str] = None,
+        prompt_template: Optional[str] = None,
+        system_prompt: Optional[str] = None,
     ) -> str:
         """
         Convert recipe with error feedback for retry (per FR-007).
@@ -321,6 +341,8 @@ Prioritize the most relevant recipe images. Include relevant image URLs in the `
             conversation_history: Previous messages in conversation
             validation_errors: Validation error feedback to send to LLM
             image_urls: Optional list of image URLs found on the recipe page
+            prompt_template: Optional user-message override for eval runs.
+            system_prompt: Optional system message for eval runs.
 
         Returns:
             JSON string response from Claude API
@@ -332,6 +354,8 @@ Prioritize the most relevant recipe images. Include relevant image URLs in the `
             # Map user-friendly model name to API identifier
             api_model = ModelSelection.get_api_model_name(model)
 
+            prompt_template, system_prompt = resolve_prompt_defaults(prompt_template, system_prompt)
+
             logger.info(
                 "Calling Claude API with validation feedback",
                 extra={
@@ -339,11 +363,14 @@ Prioritize the most relevant recipe images. Include relevant image URLs in the `
                     "model": model,
                     "api_model": api_model,
                     "image_count": len(image_urls) if image_urls else 0,
+                    "has_system_prompt": bool(system_prompt),
                 },
             )
 
             # Build initial prompt
-            prompt = self._build_conversion_prompt(recipe_text, url, language, image_urls)
+            prompt = self._build_conversion_prompt(
+                recipe_text, url, language, image_urls, prompt_template=prompt_template
+            )
 
             # Build messages list
             messages = [{"role": "user", "content": prompt}]
@@ -362,12 +389,15 @@ Validation Errors:
 Please fix these issues and return a corrected recipe JSON following the same schema requirements."""
                 messages.append({"role": "user", "content": feedback_message})
 
-            message = self.client.messages.create(
-                model=api_model,
-                max_tokens=self.max_tokens,
-                temperature=1,
-                messages=messages,
-            )
+            create_kwargs = {
+                "model": api_model,
+                "max_tokens": self.max_tokens,
+                "messages": messages,
+            }
+            if system_prompt:
+                create_kwargs["system"] = system_prompt
+            message = self.client.messages.create(**create_kwargs)
+            self._set_last_call_meta(message, api_model, prompt, system_prompt=system_prompt)
 
             # Extract text content from response
             if message.content and len(message.content) > 0:

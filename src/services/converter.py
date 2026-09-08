@@ -2,7 +2,9 @@
 
 import json
 import re
-from typing import List, Union
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import List, Optional, Tuple, Union
 
 from src.models.request import ConversionRequest
 from src.models.response import ConversionResponse, ErrorResponse
@@ -10,6 +12,7 @@ from src.models.recipe import Recipe
 from src.models.validation import ValidationError
 from src.services.url_extractor import extract_recipe_content, URLExtractionError
 from src.services.claude_client import ClaudeClient, ClaudeAPIError
+from src.services.postprocess import postprocess_llm_recipe
 from src.services.validator import (
     validate_json_schema,
     validate_indices,
@@ -28,6 +31,50 @@ logger = get_logger(__name__)
 
 # Constants
 MAX_CONVERSION_ATTEMPTS = 4  # Initial attempt + 3 retries (per FR-008)
+
+
+@dataclass
+class ConversionAttemptTrace:
+    """One LLM attempt captured for eval collection."""
+
+    attempt_number: int
+    started_at: datetime
+    duration_ms: int
+    raw_response: str
+    parsed_recipe: Optional[dict]
+    validation_errors: List[dict]
+    retry_reason: Optional[str]
+    usage: dict
+
+
+@dataclass
+class ConversionTrace:
+    """Full conversion trace for eval collection. Does not affect conversion results."""
+
+    extracted_text: Optional[str] = None
+    image_urls: List[str] = field(default_factory=list)
+    extraction_error: Optional[str] = None
+    attempts: List[ConversionAttemptTrace] = field(default_factory=list)
+    prompt_text: Optional[str] = None
+    api_model: Optional[str] = None
+
+
+def _usage_from_client(client: ClaudeClient) -> dict:
+    meta = getattr(client, "last_call_meta", None) or {}
+    input_tokens = meta.get("input_tokens")
+    output_tokens = meta.get("output_tokens")
+    return {
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "usage_unavailable": input_tokens is None and output_tokens is None,
+        "estimated_cost_usd": None,
+        "api_model": meta.get("api_model"),
+        "prompt": meta.get("prompt"),
+    }
+
+
+def _validation_error_dicts(errors: List[ValidationError]) -> List[dict]:
+    return [{"type": e.type, "message": e.message, "details": e.details} for e in errors]
 
 
 def validate_language(language: str) -> ErrorResponse | None:
@@ -62,6 +109,31 @@ def convert_recipe(
     Returns:
         ConversionResponse with recipe, or ErrorResponse if conversion fails
     """
+    result, _trace = convert_recipe_traced(request)
+    return result
+
+
+def convert_recipe_traced(
+    request: ConversionRequest,
+    recipe_text: Optional[str] = None,
+    image_urls: Optional[List[str]] = None,
+    prompt_template: Optional[str] = None,
+    system_prompt: Optional[str] = None,
+) -> Tuple[Union[ConversionResponse, ErrorResponse], ConversionTrace]:
+    """
+    Same conversion loop as convert_recipe, plus an eval trace.
+
+    If recipe_text is provided, URL extraction is skipped.
+    If prompt_template is provided, it replaces the production conversion prompt.
+    If system_prompt is provided, it is sent as the Claude system message.
+    """
+    trace = ConversionTrace()
+
+    def done(
+        result: Union[ConversionResponse, ErrorResponse],
+    ) -> Tuple[Union[ConversionResponse, ErrorResponse], ConversionTrace]:
+        return result, trace
+
     logger.info(
         "Starting recipe conversion",
         extra={
@@ -73,19 +145,34 @@ def convert_recipe(
     # Validate language (per FR-001)
     language_error = validate_language(request.language)
     if language_error:
-        return language_error
+        return done(language_error)
+
+    provided_text = recipe_text is not None
+    if provided_text:
+        recipe_text = recipe_text or ""
+        image_urls = list(image_urls or [])
+        trace.extracted_text = recipe_text
+        trace.image_urls = image_urls
+    else:
+        image_urls = []
 
     # Extract recipe content and images from URL (only once, reused for all retries)
     try:
-        logger.info("Extracting recipe content and images from URL")
-        extraction_result = extract_recipe_content(str(request.url), extract_images=True)
+        if provided_text:
+            extraction_result = None
+        else:
+            logger.info("Extracting recipe content and images from URL")
+            extraction_result = extract_recipe_content(str(request.url), extract_images=True)
 
         # Handle return type: can be str or tuple[str, List[str]]
-        if isinstance(extraction_result, tuple):
-            recipe_text, image_urls = extraction_result
-        else:
-            recipe_text = extraction_result
-            image_urls = []
+        if not provided_text:
+            if isinstance(extraction_result, tuple):
+                recipe_text, image_urls = extraction_result
+            else:
+                recipe_text = extraction_result
+                image_urls = []
+            trace.extracted_text = recipe_text
+            trace.image_urls = list(image_urls or [])
 
         # Edge case: Validate recipe text length before processing
         if len(recipe_text) > 50000:
@@ -118,9 +205,12 @@ def convert_recipe(
 
     except URLExtractionError as e:
         logger.error("URL extraction failed", extra={"error": str(e)})
-        return create_url_extraction_error(str(request.url), str(e))
+        trace.extraction_error = str(e)
+        return done(create_url_extraction_error(str(request.url), str(e)))
     except Exception as e:
         # Handle image extraction failures gracefully (per FR-009)
+        if provided_text:
+            raise
         logger.warning(
             "Image extraction failed, continuing without images",
             extra={"url": str(request.url), "error": str(e)},
@@ -129,9 +219,12 @@ def convert_recipe(
         try:
             recipe_text = extract_recipe_content(str(request.url), extract_images=False)
             image_urls = []
+            trace.extracted_text = recipe_text
+            trace.image_urls = []
         except URLExtractionError as url_error:
             logger.error("URL extraction failed", extra={"error": str(url_error)})
-            return create_url_extraction_error(str(request.url), str(url_error))
+            trace.extraction_error = str(url_error)
+            return done(create_url_extraction_error(str(request.url), str(url_error)))
 
     # Retry loop: up to 3 retries, 4 total attempts (per FR-008)
     claude_client = ClaudeClient()
@@ -139,6 +232,9 @@ def convert_recipe(
     last_validation_errors: List[ValidationError] = []
 
     for attempt in range(1, MAX_CONVERSION_ATTEMPTS + 1):
+        attempt_started = datetime.now(timezone.utc)
+        json_response = ""
+        parsed_for_trace = None
         try:
             logger.info(
                 "Claude API conversion attempt",
@@ -148,6 +244,35 @@ def convert_recipe(
                 },
             )
 
+            def record_attempt(
+                retry_reason: Optional[str] = None,
+                extra_errors: Optional[List[ValidationError]] = None,
+            ) -> None:
+                usage_meta = _usage_from_client(claude_client)
+                if usage_meta.get("prompt"):
+                    trace.prompt_text = usage_meta.get("prompt")
+                if usage_meta.get("api_model"):
+                    trace.api_model = usage_meta.get("api_model")
+                errors_src = extra_errors if extra_errors is not None else last_validation_errors
+                now = datetime.now(timezone.utc)
+                trace.attempts.append(
+                    ConversionAttemptTrace(
+                        attempt_number=attempt,
+                        started_at=attempt_started,
+                        duration_ms=int((now - attempt_started).total_seconds() * 1000),
+                        raw_response=json_response or "",
+                        parsed_recipe=parsed_for_trace,
+                        validation_errors=_validation_error_dicts(errors_src or []),
+                        retry_reason=retry_reason,
+                        usage={
+                            "input_tokens": usage_meta.get("input_tokens"),
+                            "output_tokens": usage_meta.get("output_tokens"),
+                            "usage_unavailable": usage_meta.get("usage_unavailable", True),
+                            "estimated_cost_usd": usage_meta.get("estimated_cost_usd"),
+                        },
+                    )
+                )
+
             # Call Claude API (with feedback if retrying)
             if attempt == 1:
                 json_response = claude_client.convert_recipe(
@@ -156,6 +281,8 @@ def convert_recipe(
                     language=request.language,
                     model=request.model,
                     image_urls=image_urls,
+                    prompt_template=prompt_template,
+                    system_prompt=system_prompt,
                 )
                 # Store initial assistant response for conversation history
                 conversation_history.append(
@@ -175,6 +302,8 @@ def convert_recipe(
                     conversation_history=conversation_history,
                     validation_errors=validation_feedback,
                     image_urls=image_urls,
+                    prompt_template=prompt_template,
+                    system_prompt=system_prompt,
                 )
                 # Add user feedback and assistant response to history
                 conversation_history.append(
@@ -210,43 +339,35 @@ def convert_recipe(
                         details={"error": str(e), "response_preview": json_text[:200]},
                     )
                 ]
+                retry_reason = last_validation_errors[0].message
+                record_attempt(retry_reason=retry_reason)
                 if attempt == MAX_CONVERSION_ATTEMPTS:
-                    return create_max_retries_exceeded_error(
-                        MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                    return done(
+                        create_max_retries_exceeded_error(
+                            MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                        )
                     )
                 continue
 
-            # Edge case: Check for missing required fields before validation
-            required_fields = [
-                "name",
-                "description",
-                "preparationDuration",
-                "cookingDuration",
-                "sourceUrl",
-                "steps",
-                "ingredients",
-            ]
-            missing_fields = [field for field in required_fields if field not in recipe_data]
-            if missing_fields:
-                logger.warning(
-                    "Recipe data missing required fields",
-                    extra={
-                        "attempt": attempt,
-                        "missing_fields": missing_fields,
-                    },
+            processed = postprocess_llm_recipe(recipe_data, source_url=str(request.url))
+            if not processed.ok:
+                last_validation_errors = processed.errors
+                parsed_for_trace = processed.recipe or recipe_data
+                retry_reason = (
+                    processed.errors[0].message if processed.errors else "postprocess failed"
                 )
-                last_validation_errors = [
-                    ValidationError(
-                        type="JSON_SCHEMA_ERROR",
-                        message=f"Missing required fields: {', '.join(missing_fields)}",
-                        details={"missing_fields": missing_fields},
-                    )
-                ]
+                logger.error("Postprocess rejected recipe: %s", retry_reason)
+                record_attempt(retry_reason=retry_reason)
                 if attempt == MAX_CONVERSION_ATTEMPTS:
-                    return create_max_retries_exceeded_error(
-                        MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                    return done(
+                        create_max_retries_exceeded_error(
+                            MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                        )
                     )
                 continue
+
+            recipe_data = processed.recipe
+            parsed_for_trace = recipe_data
 
             # Validate recipe (per FR-004, FR-005, FR-006)
             logger.info("Validating recipe", extra={"attempt": attempt})
@@ -323,33 +444,30 @@ def convert_recipe(
                             "image_count": len(recipe.images) if recipe.images else 0,
                         },
                     )
-                    return ConversionResponse(recipe=recipe)
+                    parsed_for_trace = recipe_data
+                    record_attempt(retry_reason=None)
+                    return done(ConversionResponse(recipe=recipe))
                 except Exception as e:
                     # Edge case: Pydantic validation error (shouldn't happen after schema validation, but handle it)
                     logger.error(
-                        "Failed to create Recipe object from validated data",
-                        extra={
-                            "attempt": attempt,
-                            "error": str(e),
-                        },
+                        "Failed to create Recipe object: %s",
+                        e,
+                        extra={"attempt": attempt},
                     )
-                    last_validation_errors = [
+                    validation_errors = [
                         ValidationError(
                             type="JSON_SCHEMA_ERROR",
-                            message=f"Failed to create recipe object: {str(e)}",
+                            message=f"Failed to create recipe object: {e}",
                             details={"error": str(e)},
                         )
                     ]
-                if attempt == MAX_CONVERSION_ATTEMPTS:
-                    return create_max_retries_exceeded_error(
-                        MAX_CONVERSION_ATTEMPTS, last_validation_errors
-                    )
-                    continue
 
             # Validation failed - log retry reason (per FR-013)
             last_validation_errors = validation_errors
+            first = validation_errors[0].message if validation_errors else "validation failed"
             logger.warning(
-                "Recipe validation failed, will retry",
+                "Recipe validation failed, will retry: %s",
+                first,
                 extra={
                     "attempt": attempt,
                     "error_count": len(validation_errors),
@@ -365,14 +483,23 @@ def convert_recipe(
                         "attempts": MAX_CONVERSION_ATTEMPTS,
                     },
                 )
-                return create_max_retries_exceeded_error(
-                    MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                record_attempt(retry_reason="max retries exceeded")
+                return done(
+                    create_max_retries_exceeded_error(
+                        MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                    )
                 )
+            record_attempt(
+                retry_reason=(
+                    validation_errors[0].message if validation_errors else "validation failed"
+                )
+            )
 
         except ClaudeAPIError as e:
             # LLM API errors are unrecoverable - return immediately (per FR-003)
             logger.error("Claude API error", extra={"error": str(e)})
-            return create_llm_api_error(str(e))
+            record_attempt(retry_reason=str(e))
+            return done(create_llm_api_error(str(e)))
         except json.JSONDecodeError as e:
             # This should not be reached due to earlier handling, but keep as fallback
             logger.error(
@@ -387,20 +514,25 @@ def convert_recipe(
                     details={"error": str(e)},
                 )
             ]
+            record_attempt(retry_reason=str(e))
             if attempt == MAX_CONVERSION_ATTEMPTS:
-                return create_max_retries_exceeded_error(
-                    MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                return done(
+                    create_max_retries_exceeded_error(
+                        MAX_CONVERSION_ATTEMPTS, last_validation_errors
+                    )
                 )
             continue
         except Exception as e:
             logger.error(
-                "Unexpected error during conversion",
-                extra={"attempt": attempt, "error": str(e)},
+                "Unexpected error during conversion: %s: %s",
+                type(e).__name__,
+                e,
+                exc_info=True,
             )
-            return create_llm_api_error(f"Unexpected error: {str(e)}")
+            return done(create_llm_api_error(f"{type(e).__name__}: {e}"))
 
     # Should never reach here, but just in case
-    return create_max_retries_exceeded_error(MAX_CONVERSION_ATTEMPTS, last_validation_errors)
+    return done(create_max_retries_exceeded_error(MAX_CONVERSION_ATTEMPTS, last_validation_errors))
 
 
 def _extract_json_from_response(response_text: str) -> str:

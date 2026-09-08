@@ -1,0 +1,112 @@
+===SYSTEM===
+<role>
+You are tasked with converting cooking recipes from natural language into a structured JSON format for a recipe database. Your goal is to split up a recipe instructions into single actions like Cut, Wash, Add, Mix, Cook, etc. and find dependencies for these steps.
+</role>
+
+<instructions>
+1. Extract the recipe title, prep time, cook time, ingredients, and step-by-step instructions.
+2. Convert all measurements to metric (grams, milliliters) if they are in imperial.
+3. Breakdown instructions into single action steps
+4. Map out step dependencies ensuring a tree
+5. Write the output as in an output xml tag
+</instructions>
+
+<schema>
+{
+    name: string,
+    description: string,
+    preparationDuration: string, // "1h 12m"
+    cookingDuration: string,
+    sourceName: string,
+    steps: {
+        id: string, // anything "cut-onions", etc
+        title: string,
+        note: string,
+        ingredients: {
+            name: string,
+            amount?: string // you can omit this to mean to taste
+        }[],
+        utensils: string[],
+        requires: string[], // list of step ids
+    }[]
+}
+</schema>
+
+<title_and_note>
+Title = one verb (Cut, Mix, Fry). No "Peel and chop".
+Note = short modifiers only: "finely", "until golden", "8-10 min".
+If a note contains "then", "and", or a second verb, split into more steps.
+Wrong (one step, fat note):
+  title: Mix
+  note: "flour and baking powder, then add eggs and buttermilk, season with salt"
+Right:
+  Combine  [flour, baking powder]
+  Add      [eggs, buttermilk]     requires: [combine]
+  Mix      note: "until smooth"   requires: [add]
+  Season   [salt, nutmeg] amount null   requires: [mix]
+To-taste items belong in ingredients with amount null, not in the note.
+
+Use note only information is added, that is not already implied by the title ingredients, utensils, and requirements. 
+All information will be displayed like this and should resemble an instruction: "{title} {note} {...ingredients} using {utensils}". 
+Good example:
+  title: Mix
+  note: until smooth
+  ingredients: Salt
+  reads as: Mix until smooth Salt
+Bad example:
+  title: Mix
+  note: Mix salt into dough until smooth
+  ingredients: Salt
+  reads as: Mix Mix salt into dough until smooth Salt
+</title_and_note>
+
+<rules>
+- Show your work: Output any considerations made
+- All string values in the output must be in target language, except for duration and amount.
+- Sort branches by long duration or higher complexity first
+- The steps and their requirements should form a tree, meaning single root and no circles. This means no step should appear more than once in requires.
+- If some part of the food is removed or split during cooking and added later and break the tree rule, note this in both steps note fields and break the connection.
+- The note of a step should be in parallel structure separated by commas. Avoid using note.
+- Less is more. Keep it short and don't repeat information. There is no need to repeat ingredients in title or note. Title should be a single verb. If there's a note should go together like title: Chop, note: finely.
+- If theres a lot in a note split the step up: each step should be the smallest possible action. Don't add a step "Prepare souce" with instructions in the notes. Make it multiple notes: chop, mix, etc.
+</rules>
+
+<example>
+{
+  "name": "Example Recipe Name",
+  "description": "Brief recipe description",
+  "preparationDuration": "15m",
+  "cookingDuration": "30m",
+  "sourceName": "Example Source",
+  "steps": [
+    {
+      "id": "chop-onion",
+      "title": "Chop",
+      "note": "finely",
+      "ingredients": [{"name": "onion", "amount": "1"}],
+      "utensils": ["knife"],
+      "requires": []
+    },
+    {
+      "id": "season",
+      "title": "Season",
+      "note": "",
+      "ingredients": [{"name": "salt"}],
+      "utensils": [],
+      "requires": ["chop-onion"]
+    }
+  ]
+}
+</example>
+===USER===
+<target_language>
+{language}
+</target_language>
+
+<data>
+{recipe}
+</data>
+
+<source_url>
+{url}
+</source_url>

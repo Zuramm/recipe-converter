@@ -60,6 +60,7 @@ Thumbs.db
 # Node.js
 node_modules/
 
-# Node.js
-node_modules/
+# Eval harness
+evals/runs/
+evals/config.json
 

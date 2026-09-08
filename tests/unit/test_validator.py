@@ -80,6 +80,14 @@ class TestJSONSchemaValidation:
         errors = validate_json_schema(invalid)
         assert len(errors) > 0
 
+    def test_additional_properties_are_allowed(self, valid_recipe):
+        extra = valid_recipe.copy()
+        extra["unexpectedRoot"] = True
+        extra["steps"] = [dict(step, extraStepField="x") for step in extra["steps"]]
+        extra["ingredients"] = [dict(ing, extraIng="y") for ing in extra["ingredients"]]
+        errors = validate_json_schema(extra)
+        assert errors == []
+
 
 class TestIndexValidation:
     """Test index validation."""
@@ -113,17 +121,38 @@ class TestIndexValidation:
         assert len(errors) > 0
         assert any(e.type == "INVALID_INDEX" for e in errors)
 
-    def test_non_integer_index_fails(self):
-        """Recipe with non-integer index should fail."""
+    def test_stringified_index_still_valid(self):
+        """Legacy string indexes like '0' are accepted."""
         recipe = {
             "steps": [
                 {"requires": []},
-                {"requires": ["0"]},  # Invalid: string instead of int
+                {"requires": ["0"]},
+            ]
+        }
+        errors = validate_indices(recipe)
+        assert errors == []
+
+    def test_unknown_string_id_fails(self):
+        recipe = {
+            "steps": [
+                {"requires": []},
+                {"requires": ["nope"]},
             ]
         }
         errors = validate_indices(recipe)
         assert len(errors) > 0
         assert any(e.type == "INVALID_INDEX" for e in errors)
+
+    def test_string_step_ids_in_requires_are_valid(self):
+        recipe = {
+            "steps": [
+                {"id": "mix", "requires": []},
+                {"id": "bake", "requires": ["mix"]},
+            ]
+        }
+        errors = validate_indices(recipe)
+        assert errors == []
+        assert validate_tree_structure(recipe) == []
 
 
 class TestTreeStructureValidation:
@@ -135,16 +164,31 @@ class TestTreeStructureValidation:
         assert len(errors) == 0
 
     def test_multiple_roots_fails(self):
-        """Tree with multiple roots should fail."""
+        """Two final steps (nothing requires either) should fail."""
         recipe = {
             "steps": [
-                {"requires": []},  # Root 1
-                {"requires": []},  # Root 2
+                {"requires": []},
+                {"requires": []},
             ]
         }
         errors = validate_tree_structure(recipe)
         assert len(errors) > 0
         assert any(e.type == "MULTIPLE_ROOTS" for e in errors)
+
+    def test_two_unjoined_branches_are_multiple_roots(self):
+        """Parallel chains that never meet have two final steps."""
+        recipe = {
+            "steps": [
+                {"requires": []},
+                {"requires": [0]},
+                {"requires": []},
+                {"requires": [2]},
+            ]
+        }
+        errors = validate_tree_structure(recipe)
+        assert any(e.type == "MULTIPLE_ROOTS" for e in errors)
+        roots = next(e.details["root_indices"] for e in errors if e.type == "MULTIPLE_ROOTS")
+        assert roots == [1, 3]
 
     def test_no_root_fails(self):
         """Tree with no root should fail."""
@@ -170,39 +214,42 @@ class TestTreeStructureValidation:
         assert any(e.type == "CYCLE_DETECTED" for e in errors)
 
     def test_shared_parent_fails(self):
-        """Tree with shared parent should fail."""
+        """A step used by two later steps is not a tree."""
         recipe = {
             "steps": [
-                {"requires": []},  # Root
-                {"requires": [0]},  # Depends on root
-                {"requires": [0]},  # Also depends on root (shared parent)
+                {"requires": []},
+                {"requires": [0]},
+                {"requires": [0]},
             ]
         }
         errors = validate_tree_structure(recipe)
         assert len(errors) > 0
         assert any(e.type == "SHARED_PARENT" for e in errors)
 
-    def test_valid_tree_with_branches_passes(self):
-        """Valid tree with branches should pass."""
+    def test_parallel_leaves_joining_one_root_passes(self):
+        """Several starting steps may join into one final step."""
         recipe = {
             "steps": [
-                {"requires": []},  # Root
-                {"requires": [0]},  # Branch 1
-                {"requires": [0]},  # Branch 2 (different from branch 1, so OK)
-                {"requires": [1]},  # Depends on branch 1
-                {"requires": [2]},  # Depends on branch 2
+                {"requires": []},  # 0 Mix dry
+                {"requires": []},  # 1 Beat wet
+                {"requires": [0, 1]},  # 2 Combine
+                {"requires": []},  # 3 Preheat
+                {"requires": [2]},  # 4 Scoop
+                {"requires": [4, 3]},  # 5 Bake
+                {"requires": [5]},  # 6 Cool (root)
             ]
         }
-        # Note: This actually has shared parent (step 0), so it should fail
-        # Let me fix this test case
         errors = validate_tree_structure(recipe)
-        # This should fail due to shared parent, but let's test a truly valid tree
-        valid_tree = {
+        assert errors == []
+
+    def test_linear_chain_passes(self):
+        """A linear dependency chain is a valid tree."""
+        recipe = {
             "steps": [
-                {"requires": []},  # Root
-                {"requires": [0]},  # Child 1
-                {"requires": [1]},  # Child 2 (depends on child 1)
+                {"requires": []},
+                {"requires": [0]},
+                {"requires": [1]},
             ]
         }
-        errors = validate_tree_structure(valid_tree)
-        assert len(errors) == 0
+        errors = validate_tree_structure(recipe)
+        assert errors == []
