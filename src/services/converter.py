@@ -227,7 +227,7 @@ def convert_recipe_traced(
             return done(create_url_extraction_error(str(request.url), str(url_error)))
 
     # Retry loop: up to 3 retries, 4 total attempts (per FR-008)
-    claude_client = BedrockClient()
+    bedrock_client = BedrockClient()
     conversation_history = []
     last_validation_errors: List[ValidationError] = []
 
@@ -248,7 +248,7 @@ def convert_recipe_traced(
                 retry_reason: Optional[str] = None,
                 extra_errors: Optional[List[ValidationError]] = None,
             ) -> None:
-                usage_meta = _usage_from_client(claude_client)
+                usage_meta = _usage_from_client(bedrock_client)
                 if usage_meta.get("prompt"):
                     trace.prompt_text = usage_meta.get("prompt")
                 if usage_meta.get("api_model"):
@@ -275,7 +275,7 @@ def convert_recipe_traced(
 
             # Call Claude API (with feedback if retrying)
             if attempt == 1:
-                json_response = claude_client.convert_recipe(
+                json_response = bedrock_client.convert_recipe(
                     recipe_text=recipe_text,
                     url=str(request.url),
                     language=request.language,
@@ -294,7 +294,7 @@ def convert_recipe_traced(
             else:
                 # Retry with validation feedback
                 validation_feedback = format_validation_errors_for_llm(last_validation_errors)
-                json_response = claude_client.convert_recipe_with_feedback(
+                json_response = bedrock_client.convert_recipe_with_feedback(
                     recipe_text=recipe_text,
                     url=str(request.url),
                     language=request.language,

@@ -103,7 +103,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return _print_report(run.run_id)
 
     if args.command == "dump-prompt":
-        from src.services.claude_client import production_prompt_file
+        from src.services.bedrock_client import production_prompt_file
 
         template = production_prompt_file()
         if args.output:

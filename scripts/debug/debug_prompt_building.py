@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from src.services.url_extractor import extract_recipe_content  # noqa: E402
-from src.services.claude_client import ClaudeClient  # noqa: E402
+from src.services.bedrock_client import BedrockClient  # noqa: E402
 
 
 def main():
@@ -36,8 +36,8 @@ def main():
 
         # Build prompt
         print("Building prompt...")
-        claude_client = ClaudeClient()
-        prompt = claude_client._build_conversion_prompt(
+        bedrock_client = BedrockClient()
+        prompt = bedrock_client._build_conversion_prompt(
             recipe_text=recipe_text,
             url=url,
             language=language,

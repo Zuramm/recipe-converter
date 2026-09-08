@@ -119,7 +119,7 @@ def test_load_prompt_template_missing_file(tmp_path: Path):
 
 
 def test_production_prompt_dumps_and_reloads(tmp_path: Path):
-    from src.services.claude_client import DEFAULT_CONVERSION_PROMPT
+    from src.services.bedrock_client import DEFAULT_CONVERSION_PROMPT
 
     path = tmp_path / "default.txt"
     path.write_text(DEFAULT_CONVERSION_PROMPT, encoding="utf-8")

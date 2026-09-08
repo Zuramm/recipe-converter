@@ -393,7 +393,3 @@ Please fix these issues and return a corrected recipe JSON following the same sc
         except Exception as e:
             logger.error("Bedrock API error with feedback", extra={"error": str(e)})
             raise BedrockAPIError(f"Bedrock API error: {str(e)}") from e
-
-
-# Aliases for existing imports (converter, eval, tests)
-ClaudeClient = BedrockClient

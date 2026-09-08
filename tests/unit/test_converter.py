@@ -39,7 +39,7 @@ class TestLanguageValidation:
 class TestConvertRecipe:
     """Test recipe conversion orchestration."""
 
-    @patch("src.services.converter.ClaudeClient")
+    @patch("src.services.converter.BedrockClient")
     @patch("src.services.converter.extract_recipe_content")
     def test_successful_conversion(self, mock_extract, mock_claude_class):
         """Test successful recipe conversion."""
@@ -121,7 +121,7 @@ class TestConvertRecipe:
             assert isinstance(result, ErrorResponse)
             assert result.error.code == "INVALID_LANGUAGE"
 
-    @patch("src.services.converter.ClaudeClient")
+    @patch("src.services.converter.BedrockClient")
     @patch("src.services.converter.extract_recipe_content")
     def test_validation_retry_on_failure(self, mock_extract, mock_claude_class):
         """Test that validation failures trigger retries."""

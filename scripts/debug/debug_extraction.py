@@ -52,7 +52,7 @@ def main():
         print("PROMPT SENT TO CLAUDE")
         print("=" * 80)
 
-        # Build the prompt the same way ClaudeClient does
+        # Build the prompt the same way BedrockClient does
         prompt_template = """You are tasked with converting cooking recipes from natural language into a structured JSON format for a recipe database. You will extract and organize all recipe information according to a specific schema.
 
 Here is the recipe text to convert:

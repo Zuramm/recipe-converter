@@ -18,7 +18,7 @@ except ImportError:
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from src.services.url_extractor import extract_recipe_content  # noqa: E402
-from src.services.claude_client import ClaudeClient  # noqa: E402
+from src.services.bedrock_client import BedrockClient  # noqa: E402
 from src.services.converter import _extract_json_from_response  # noqa: E402
 from src.services.validator import validate_json_schema, validate_indices  # noqa: E402
 
@@ -56,8 +56,8 @@ def main():
 
         # Call Claude API
         print("Calling Claude API...")
-        claude_client = ClaudeClient()
-        json_response = claude_client.convert_recipe(
+        bedrock_client = BedrockClient()
+        json_response = bedrock_client.convert_recipe(
             recipe_text=recipe_text,
             url=url,
             language=language,

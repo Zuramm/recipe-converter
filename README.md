@@ -729,7 +729,7 @@ src/
 │   └── validation.py
 ├── services/               # Business logic
 │   ├── converter.py        # Main orchestration
-│   ├── claude_client.py    # Claude API client
+│   ├── bedrock_client.py   # Bedrock API client
 │   ├── url_extractor.py    # URL content extraction
 │   └── validator.py        # Recipe validation
 └── utils/                  # Utilities

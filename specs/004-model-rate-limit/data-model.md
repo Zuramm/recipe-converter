@@ -54,7 +54,7 @@ Represents the user's choice of AI model for recipe conversion.
 
 **Relationships**:
 - Used by `ConversionRequest` to specify model
-- Used by `ClaudeClient` to select API model
+- Used by `BedrockClient` to select API model
 - Used by `RateLimiter` to determine consumption weight
 
 ---
