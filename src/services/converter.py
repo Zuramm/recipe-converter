@@ -12,10 +12,6 @@ from src.models.recipe import Recipe
 from src.models.validation import ValidationError
 from src.services.url_extractor import extract_recipe_content, URLExtractionError
 from src.services.bedrock_client import BedrockClient, BedrockAPIError
-
-# Aliases for older traces/tests
-ClaudeClient = BedrockClient
-ClaudeAPIError = BedrockAPIError
 from src.services.postprocess import postprocess_llm_recipe
 from src.services.validator import (
     validate_json_schema,
@@ -63,7 +59,7 @@ class ConversionTrace:
     api_model: Optional[str] = None
 
 
-def _usage_from_client(client: ClaudeClient) -> dict:
+def _usage_from_client(client: BedrockClient) -> dict:
     meta = getattr(client, "last_call_meta", None) or {}
     input_tokens = meta.get("input_tokens")
     output_tokens = meta.get("output_tokens")
@@ -231,7 +227,7 @@ def convert_recipe_traced(
             return done(create_url_extraction_error(str(request.url), str(url_error)))
 
     # Retry loop: up to 3 retries, 4 total attempts (per FR-008)
-    claude_client = ClaudeClient()
+    claude_client = BedrockClient()
     conversation_history = []
     last_validation_errors: List[ValidationError] = []
 
@@ -499,7 +495,7 @@ def convert_recipe_traced(
                 )
             )
 
-        except ClaudeAPIError as e:
+        except BedrockAPIError as e:
             # LLM API errors are unrecoverable - return immediately (per FR-003)
             logger.error("Claude API error", extra={"error": str(e)})
             record_attempt(retry_reason=str(e))

@@ -2,7 +2,6 @@
 """Local testing script for Recipe Converter API."""
 
 import json
-import os
 import sys
 from pathlib import Path
 
