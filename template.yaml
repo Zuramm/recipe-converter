@@ -30,6 +30,8 @@ Globals:
 Resources:
   UserPool:
     Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       UserPoolName: !Sub recipe-converter-users-${Stage}
       UsernameAttributes:
@@ -252,6 +254,26 @@ Resources:
           STATE_MACHINE_ARN: !Ref ConvertRecipeStateMachine
           WEBSOCKET_URL: !Sub wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}
 
+  ListModelsFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.14
+    Properties:
+      FunctionName: !Sub recipe-converter-${Stage}-listModels
+      Handler: src.api.handler.list_models
+      CodeUri: .
+      Timeout: 10
+      MemorySize: 128
+      Events:
+        ModelsApi:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /models
+            Method: GET
+            Auth:
+              Authorizer: NONE
+
   GetJobStatusFunction:
     Type: AWS::Serverless::Function
     Metadata:
@@ -461,8 +483,10 @@ Resources:
                 - bedrock:InvokeModel
               Resource:
                 - !Sub arn:aws:bedrock:${AWS::Region}::foundation-model/anthropic.*
+                - !Sub arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.*
                 - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*
                 - !Sub arn:aws:bedrock:*::foundation-model/anthropic.*
+                - !Sub arn:aws:bedrock:*::foundation-model/amazon.*
       DefinitionUri: statemachine/convert.asl.json
 
   ConnectIntegration:

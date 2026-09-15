@@ -167,6 +167,12 @@ class TestWeightedRateLimiting:
         limiter = RateLimiter()
         assert limiter.get_model_weight("sonet") == 2.0
 
+    def test_get_model_weight_nova_and_opus(self):
+        limiter = RateLimiter()
+        assert limiter.get_model_weight("nova-lite") == 1.0
+        assert limiter.get_model_weight("nova-pro") == 2.0
+        assert limiter.get_model_weight("opus") == 4.0
+
     def test_get_model_weight_invalid(self):
         """Test that invalid model raises ValueError."""
         limiter = RateLimiter()

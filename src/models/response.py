@@ -61,8 +61,29 @@ class JobStatusResponse(BaseModel):
     createdAt: datetime = Field(..., description="Job creation timestamp")
     updatedAt: datetime = Field(..., description="Last update timestamp")
     completedAt: Optional[datetime] = Field(None, description="Job completion timestamp")
-    model: Optional[str] = Field(
-        None, description="AI model used for conversion ('haiku' or 'sonet')"
-    )
+    model: Optional[str] = Field(None, description="AI model used for conversion")
     result: Optional[JobResult] = Field(None, description="Conversion result (when completed)")
     error: Optional[JobError] = Field(None, description="Error information (when failed)")
+
+
+class ModelInfo(BaseModel):
+    """One selectable conversion model."""
+
+    id: str = Field(..., description="User-facing model id for POST /convert")
+    name: str = Field(..., description="Human-readable model name")
+    provider: str = Field(..., description="Bedrock provider (anthropic or amazon)")
+    tier: str = Field(..., description="fast, balanced, or premium")
+    comparableTo: str = Field(
+        ...,
+        description="Capability class this model sits in (haiku, sonet, or opus)",
+    )
+    rateLimitWeight: float = Field(..., description="Weighted rate-limit cost of one request")
+    description: str = Field(..., description="Short usage guidance")
+    default: bool = Field(False, description="True if this is the default conversion model")
+
+
+class ModelsResponse(BaseModel):
+    """Response for GET /models."""
+
+    default: str = Field(..., description="Default model id when POST /convert omits model")
+    models: list[ModelInfo] = Field(..., description="Models clients may pass as `model`")

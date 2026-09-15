@@ -28,8 +28,10 @@ from src.services.validator import (
     validate_tree_structure,
 )
 from src.services.bedrock_client import (
+    BedrockAPIError,
     build_bedrock_request_body,
     build_conversion_prompt,
+    extract_bedrock_text,
     normalize_messages_for_bedrock,
     resolve_prompt_defaults,
 )
@@ -68,23 +70,10 @@ def _get_json(s3_uri: str) -> dict:
 def _get_text_from_bedrock_output(s3_uri: str) -> str:
     """Read Bedrock InvokeModel output from S3 and extract assistant text."""
     data = _get_json(s3_uri)
-    # Bedrock may wrap body; handle both raw Anthropic response and nested forms
-    if "body" in data and isinstance(data["body"], str):
-        data = json.loads(data["body"])
-    content = data.get("content") or []
-    if content and isinstance(content[0], dict) and content[0].get("text"):
-        return content[0]["text"]
-    # Some integrations store the whole response under different keys
-    if isinstance(data.get("output"), dict):
-        return _get_text_from_bedrock_output_dict(data["output"])
-    raise ValueError("Could not extract text from Bedrock S3 output")
-
-
-def _get_text_from_bedrock_output_dict(data: dict) -> str:
-    content = data.get("content") or []
-    if content and isinstance(content[0], dict) and content[0].get("text"):
-        return content[0]["text"]
-    raise ValueError("Could not extract text from Bedrock output dict")
+    try:
+        return extract_bedrock_text(data)
+    except BedrockAPIError as e:
+        raise ValueError(str(e)) from e
 
 
 def check_and_mark_processing(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
@@ -179,7 +168,9 @@ def prepare_bedrock_input(event: Dict[str, Any], context: Any) -> Dict[str, Any]
             }
         )
 
-    body = build_bedrock_request_body(messages, system_prompt)
+    body = build_bedrock_request_body(
+        messages, system_prompt, provider=ModelSelection.get_provider(model)
+    )
     prefix = f"jobs/{job_id}/attempt-{attempt}-{uuid.uuid4().hex[:8]}"
     input_uri = _put_json(bucket, f"{prefix}/input.json", body)
     # Pre-create output key path (empty placeholder so URI is known)

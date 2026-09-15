@@ -1,6 +1,13 @@
 """Model selection utility for mapping user-friendly names to API identifiers."""
 
-from src.utils.config import MODEL_IDENTIFIERS, get_model_identifier
+from src.utils.config import (
+    AVAILABLE_MODELS,
+    DEFAULT_MODEL,
+    MODEL_IDENTIFIERS,
+    get_model_identifier,
+    get_model_option,
+    list_model_ids,
+)
 
 
 class ModelSelection:
@@ -9,13 +16,13 @@ class ModelSelection:
     @staticmethod
     def get_api_model_name(user_model: str) -> str:
         """
-        Get Anthropic API model identifier from user-friendly model name.
+        Get Bedrock inference profile ID from user-friendly model name.
 
         Args:
-            user_model: User-friendly model name ("haiku" or "sonet")
+            user_model: User-friendly model name (e.g. "haiku", "sonet")
 
         Returns:
-            Full Anthropic API model identifier
+            Full Bedrock EU inference profile ID
 
         Raises:
             ValueError: If user_model is not a valid model name
@@ -43,7 +50,37 @@ class ModelSelection:
         Returns:
             Default model name ("sonet")
         """
-        return "sonet"
+        return DEFAULT_MODEL
+
+    @staticmethod
+    def get_provider(user_model: str) -> str:
+        """Return the Bedrock provider for a user-friendly model name."""
+        return get_model_option(user_model).provider
+
+    @staticmethod
+    def list_model_ids() -> list[str]:
+        """Return catalog model ids in display order."""
+        return list_model_ids()
+
+    @staticmethod
+    def list_models_payload() -> dict:
+        """Public GET /models body."""
+        return {
+            "default": DEFAULT_MODEL,
+            "models": [
+                {
+                    "id": model.id,
+                    "name": model.name,
+                    "provider": model.provider,
+                    "tier": model.tier,
+                    "comparableTo": model.comparable_to,
+                    "rateLimitWeight": model.weight,
+                    "description": model.description,
+                    "default": model.is_default,
+                }
+                for model in AVAILABLE_MODELS
+            ],
+        }
 
     @staticmethod
     def normalize_model(user_model: str | None) -> str:

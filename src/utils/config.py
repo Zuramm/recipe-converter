@@ -1,6 +1,7 @@
 """Environment variable management for Recipe Converter API."""
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import List
 
@@ -35,31 +36,99 @@ def is_language_supported(language: str) -> bool:
     return language.lower() in supported
 
 
-# User-friendly names → Bedrock EU inference profile IDs
-MODEL_IDENTIFIERS = {
-    "haiku": "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
-    "sonet": "eu.anthropic.claude-sonnet-4-6",
-}
+@dataclass(frozen=True)
+class ModelOption:
+    """User-facing model option backed by a Bedrock EU inference profile."""
+
+    id: str
+    api_model: str
+    name: str
+    provider: str
+    tier: str
+    comparable_to: str
+    weight: float
+    description: str
+    is_default: bool = False
 
 
-def get_model_identifier(user_model: str) -> str:
-    """
-    Get Bedrock inference profile ID from user-friendly model name.
+# Haiku-class = fast/cheap; Sonnet-class = balanced; Opus-class = premium.
+AVAILABLE_MODELS: tuple[ModelOption, ...] = (
+    ModelOption(
+        id="haiku",
+        api_model="eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+        name="Claude Haiku 4.5",
+        provider="anthropic",
+        tier="fast",
+        comparable_to="haiku",
+        weight=1.0,
+        description="Fast, low-cost Claude. Best for straightforward recipes.",
+    ),
+    ModelOption(
+        id="nova-lite",
+        api_model="eu.amazon.nova-2-lite-v1:0",
+        name="Amazon Nova 2 Lite",
+        provider="amazon",
+        tier="fast",
+        comparable_to="haiku",
+        weight=1.0,
+        description="Amazon's Haiku-class model: fast and inexpensive.",
+    ),
+    ModelOption(
+        id="sonet",
+        api_model="eu.anthropic.claude-sonnet-4-6",
+        name="Claude Sonnet 4.6",
+        provider="anthropic",
+        tier="balanced",
+        comparable_to="sonet",
+        weight=2.0,
+        description="Balanced quality and cost. Default for conversions.",
+        is_default=True,
+    ),
+    ModelOption(
+        id="nova-pro",
+        api_model="eu.amazon.nova-pro-v1:0",
+        name="Amazon Nova Pro",
+        provider="amazon",
+        tier="balanced",
+        comparable_to="sonet",
+        weight=2.0,
+        description="Amazon's Sonnet-class model: stronger than Nova Lite.",
+    ),
+    ModelOption(
+        id="opus",
+        api_model="eu.anthropic.claude-opus-4-6-v1",
+        name="Claude Opus 4.6",
+        provider="anthropic",
+        tier="premium",
+        comparable_to="opus",
+        weight=4.0,
+        description="Highest-quality Claude. Slowest and most expensive.",
+    ),
+)
 
-    Args:
-        user_model: User-friendly model name ("haiku" or "sonet")
+DEFAULT_MODEL = next(m.id for m in AVAILABLE_MODELS if m.is_default)
+MODEL_BY_ID = {m.id: m for m in AVAILABLE_MODELS}
+MODEL_IDENTIFIERS = {m.id: m.api_model for m in AVAILABLE_MODELS}
+MODEL_WEIGHTS = {m.id: m.weight for m in AVAILABLE_MODELS}
 
-    Returns:
-        Bedrock EU inference profile ID
 
-    Raises:
-        ValueError: If user_model is not a valid model name
-    """
-    if user_model not in MODEL_IDENTIFIERS:
+def get_model_option(user_model: str) -> ModelOption:
+    """Look up a catalog entry by user-friendly model name."""
+    if user_model not in MODEL_BY_ID:
         raise ValueError(
             f"Invalid model '{user_model}'. Valid models: {list(MODEL_IDENTIFIERS.keys())}"
         )
-    return MODEL_IDENTIFIERS[user_model]
+    return MODEL_BY_ID[user_model]
+
+
+def get_model_identifier(user_model: str) -> str:
+    """Get Bedrock EU inference profile ID from a user-friendly model name."""
+    return get_model_option(user_model).api_model
+
+
+def list_model_ids() -> list[str]:
+    """Return known user-facing model ids in catalog order."""
+    return [m.id for m in AVAILABLE_MODELS]
 
 
 def get_payload_bucket_name() -> str:

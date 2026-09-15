@@ -9,10 +9,16 @@ from typing import Any, Dict, Optional
 import boto3
 
 from src.models.request import ConversionRequest
-from src.models.response import ErrorResponse, JobStatusResponse, JobSubmissionResponse
+from src.models.response import (
+    ErrorResponse,
+    JobStatusResponse,
+    JobSubmissionResponse,
+    ModelsResponse,
+)
 from src.services.job_service import create_job_or_return_existing, get_job
 from src.utils.config import get_state_machine_arn, get_websocket_url
 from src.utils.logging import setup_logging, get_logger
+from src.utils.model_selection import ModelSelection
 from src.utils.rate_limiter import get_rate_limiter
 
 # Setup logging on module import
@@ -93,18 +99,16 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             logger.warning("Missing user identity", extra={"request_id": request_id})
             return _unauthorized_response(headers)
 
-        model = "sonet"
+        model = ModelSelection.get_default_model()
         if event.get("body") is not None:
             try:
                 if isinstance(event.get("body"), str):
                     body = json.loads(event["body"])
                 else:
                     body = event.get("body", {})
-                model = body.get("model", "sonet")
-                if model:
-                    model = model.lower()
-                    if model not in ["haiku", "sonet"]:
-                        model = "sonet"
+                model = ModelSelection.normalize_model(body.get("model"))
+                if not ModelSelection.is_valid_model(model):
+                    model = ModelSelection.get_default_model()
             except json.JSONDecodeError, AttributeError:
                 pass
 
@@ -165,7 +169,7 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 "request_id": request_id,
                 "url": body.get("url"),
                 "language": body.get("language"),
-                "model": body.get("model", "sonet"),
+                "model": body.get("model", ModelSelection.get_default_model()),
             },
         )
 
@@ -375,3 +379,18 @@ def get_job_status(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             "headers": headers,
             "body": error_response.model_dump_json(),
         }
+
+
+def list_models(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
+    """Lambda handler for GET /models (public catalog of conversion models)."""
+    request_id = str(uuid.uuid4())
+    headers = {
+        "Content-Type": "application/json",
+        "X-Request-ID": request_id,
+    }
+    response = ModelsResponse(**ModelSelection.list_models_payload())
+    return {
+        "statusCode": 200,
+        "headers": headers,
+        "body": response.model_dump_json(),
+    }

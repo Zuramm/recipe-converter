@@ -23,10 +23,15 @@ class TestConversionRequestModel:
         request = ConversionRequest(url="https://example.com/recipe", language="en", model="haiku")
         assert request.model == "haiku"
 
-    def test_valid_request_with_sonet_model(self):
-        """Test that request with sonet model is valid."""
-        request = ConversionRequest(url="https://example.com/recipe", language="en", model="sonet")
-        assert request.model == "sonet"
+    def test_valid_request_with_nova_lite_model(self):
+        request = ConversionRequest(
+            url="https://example.com/recipe", language="en", model="nova-lite"
+        )
+        assert request.model == "nova-lite"
+
+    def test_valid_request_with_opus_model(self):
+        request = ConversionRequest(url="https://example.com/recipe", language="en", model="opus")
+        assert request.model == "opus"
 
     def test_invalid_model_value(self):
         """Test that invalid model value raises ValidationError."""

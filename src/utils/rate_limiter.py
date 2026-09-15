@@ -4,6 +4,7 @@ import time
 from collections import defaultdict
 from typing import Dict, List, Tuple
 
+from src.utils.config import MODEL_WEIGHTS
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -11,13 +12,6 @@ logger = get_logger(__name__)
 # Rate limit configuration
 REQUESTS_PER_MINUTE = 10
 WINDOW_SECONDS = 60
-
-# Model weight configuration for weighted rate limiting
-# Each model consumes different amounts of the rate limit budget
-MODEL_WEIGHTS = {
-    "haiku": 1.0,
-    "sonet": 2.0,
-}
 
 # Rate limit budget in points per minute
 RATE_LIMIT_BUDGET = 10.0
@@ -44,7 +38,7 @@ class RateLimiter:
 
         Args:
             ip_address: Client IP address
-            model: Model identifier ("haiku" or "sonet"). Defaults to "sonet" for backward compatibility.
+            model: Model identifier. Defaults to "sonet" for backward compatibility.
 
         Returns:
             True if request is allowed, False if rate limit exceeded
@@ -95,7 +89,7 @@ class RateLimiter:
         Get rate limit weight for a model.
 
         Args:
-            model: Model identifier ("haiku" or "sonet")
+            model: Model identifier
 
         Returns:
             Weight value for the model

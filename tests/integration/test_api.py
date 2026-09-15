@@ -4,7 +4,7 @@ import json
 import os
 from unittest.mock import patch
 
-from src.api.handler import convert, get_job_status
+from src.api.handler import convert, get_job_status, list_models
 from src.models.job import ConversionJob, JobStatus, JobResult
 from src.models.recipe import Recipe
 from src.models.request import ConversionRequest
@@ -1381,3 +1381,24 @@ class TestCompleteAsyncWorkflow:
         if "result" in status_body:
             assert status_body["result"] is None
         assert "X-Poll-Interval" not in status_response["headers"]  # No poll interval for failed
+
+
+class TestListModelsEndpoint:
+    """GET /models catalog."""
+
+    def test_list_models_returns_catalog(self):
+        response = list_models({}, None)
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+        assert body["default"] == "sonet"
+        ids = [m["id"] for m in body["models"]]
+        assert "haiku" in ids
+        assert "sonet" in ids
+        assert "nova-lite" in ids
+        assert "nova-pro" in ids
+        assert "opus" in ids
+        haiku_peers = [m["id"] for m in body["models"] if m["comparableTo"] == "haiku"]
+        sonet_peers = [m["id"] for m in body["models"] if m["comparableTo"] == "sonet"]
+        assert haiku_peers == ["haiku", "nova-lite"]
+        assert sonet_peers == ["sonet", "nova-pro"]
+        assert "X-Request-ID" in response["headers"]

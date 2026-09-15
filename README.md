@@ -113,7 +113,7 @@ response = requests.post(
         "url": "https://example.com/recipe",
         "id": "recipe-123",
         "language": "en",
-        "model": "haiku"  # or "sonet"
+        "model": "haiku"  # or "sonet", "nova-lite", "nova-pro", "opus"
     }
 )
 print(response.json())
@@ -761,6 +761,42 @@ mypy .
 
 ## API Endpoints
 
+### GET /models
+
+List conversion models the API will accept in `POST /convert`. No authentication required.
+
+```bash
+curl "$BASE/models"
+```
+
+**Success Response (200 OK):**
+
+```json
+{
+  "default": "sonet",
+  "models": [
+    {
+      "id": "haiku",
+      "name": "Claude Haiku 4.5",
+      "provider": "anthropic",
+      "tier": "fast",
+      "comparableTo": "haiku",
+      "rateLimitWeight": 1.0,
+      "description": "Fast, low-cost Claude. Best for straightforward recipes.",
+      "default": false
+    }
+  ]
+}
+```
+
+Use `id` as the `model` field on convert requests. `comparableTo` groups models by capability:
+
+| Class (`comparableTo`) | Models | Typical use |
+| --- | --- | --- |
+| `haiku` | `haiku` (Claude Haiku 4.5), `nova-lite` (Amazon Nova 2 Lite) | Fast and cheap |
+| `sonet` | `sonet` (Claude Sonnet 4.6), `nova-pro` (Amazon Nova Pro) | Balanced quality |
+| `opus` | `opus` (Claude Opus 4.6) | Highest quality |
+
 ### POST /convert
 
 Submit a recipe conversion request. Returns a job ID immediately and processes the conversion asynchronously.
@@ -777,9 +813,10 @@ Submit a recipe conversion request. Returns a job ID immediately and processes t
 ```
 
 **Model Parameter (Optional):**
-- `"model"`: AI model to use for conversion
-  - `"haiku"`: Faster, cost-effective processing (1.0 rate limit point per request)
-  - `"sonet"`: Higher quality processing (2.0 rate limit points per request)
+- `"model"`: AI model to use for conversion. Call `GET /models` for the live list.
+  - Haiku-class (`rateLimitWeight` 1.0): `"haiku"`, `"nova-lite"`
+  - Sonnet-class (`rateLimitWeight` 2.0): `"sonet"`, `"nova-pro"`
+  - Opus-class (`rateLimitWeight` 4.0): `"opus"`
   - Default: `"sonet"` (if not specified, maintains backward compatibility)
 
 **Success Response (202 Accepted):**
@@ -806,8 +843,9 @@ Submit a recipe conversion request. Returns a job ID immediately and processes t
 **Rate Limiting (Weighted):**
 
 -   Budget: 10.0 points per IP address per minute
--   Haiku requests: 1.0 point each (allows up to 10 requests/minute)
--   Sonet requests: 2.0 points each (allows up to 5 requests/minute)
+-   Haiku-class requests (`haiku`, `nova-lite`): 1.0 point each
+-   Sonnet-class requests (`sonet`, `nova-pro`): 2.0 points each
+-   Opus requests: 4.0 points each
 -   Mixed requests: Consume budget proportionally (e.g., 4 haiku + 3 sonet = 10.0 points)
 -   Returns `429 Too Many Requests` if budget exceeded
 -   Response headers include `X-RateLimit-Limit` and `X-RateLimit-Remaining`

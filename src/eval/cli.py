@@ -12,6 +12,7 @@ from src.eval.collector import EmptyDatasetError, collect_run
 from src.eval.compare import compare_run_ids, format_comparison_table
 from src.eval.report_html import render_comparison_html
 from src.eval.store import PromptLoadError, load_config, load_run, run_json_path
+from src.utils.model_selection import ModelSelection
 
 
 def _print_report(run_id: str, root: Optional[Path] = None) -> int:
@@ -55,7 +56,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     collect_p = sub.add_parser(
         "collect", help="Run conversion over evals/cases and save a run JSON"
     )
-    collect_p.add_argument("--model", choices=["haiku", "sonet"], default="sonet")
+    collect_p.add_argument(
+        "--model",
+        choices=ModelSelection.list_model_ids(),
+        default=ModelSelection.get_default_model(),
+    )
     collect_p.add_argument("--cases", type=Path, default=None, help="Override cases directory")
     collect_p.add_argument(
         "--prompt",

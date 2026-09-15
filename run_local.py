@@ -18,7 +18,7 @@ except ImportError:
 sys.path.insert(0, str(Path(__file__).parent))
 
 from flask import Flask, request, jsonify  # noqa: E402
-from src.api.handler import convert  # noqa: E402
+from src.api.handler import convert, list_models  # noqa: E402
 
 app = Flask(__name__)
 
@@ -65,6 +65,25 @@ def convert_endpoint():
         return jsonify({"error": {"code": "INTERNAL_ERROR", "message": str(e)}}), 500
 
 
+@app.route("/models", methods=["GET"])
+def models_endpoint():
+    """GET /models endpoint."""
+    try:
+        event = {
+            "httpMethod": "GET",
+            "path": "/models",
+            "headers": dict(request.headers),
+            "requestContext": {
+                "requestId": "local-request-id",
+                "stage": "local",
+            },
+        }
+        response = list_models(event, None)
+        return jsonify(json.loads(response["body"])), response["statusCode"]
+    except Exception as e:
+        return jsonify({"error": {"code": "INTERNAL_ERROR", "message": str(e)}}), 500
+
+
 @app.route("/health", methods=["GET"])
 def health():
     """Health check endpoint."""
@@ -76,6 +95,7 @@ if __name__ == "__main__":
     print(f"Starting Recipe Converter API on http://localhost:{port}")
     print("Endpoints:")
     print(f"  POST http://localhost:{port}/convert")
+    print(f"  GET  http://localhost:{port}/models")
     print(f"  GET  http://localhost:{port}/health")
     print("\nPress Ctrl+C to stop\n")
     app.run(host="0.0.0.0", port=port, debug=True)

@@ -197,9 +197,26 @@ def build_bedrock_request_body(
     messages: List[dict],
     system_prompt: Optional[str] = None,
     max_tokens: int = DEFAULT_MAX_TOKENS,
+    provider: str = "anthropic",
 ) -> dict:
-    """Build InvokeModel JSON body for Anthropic Claude on Bedrock."""
-    body: dict[str, Any] = {
+    """Build InvokeModel JSON body for Anthropic Claude or Amazon Nova on Bedrock."""
+    if provider == "amazon":
+        nova_messages = []
+        for msg in messages:
+            content = msg.get("content")
+            if isinstance(content, str):
+                content = [{"text": content}]
+            nova_messages.append({"role": msg.get("role", "user"), "content": content})
+        body: dict[str, Any] = {
+            "schemaVersion": "messages-v1",
+            "messages": nova_messages,
+            "inferenceConfig": {"maxTokens": max_tokens},
+        }
+        if system_prompt:
+            body["system"] = [{"text": system_prompt}]
+        return body
+
+    body = {
         "anthropic_version": ANTHROPIC_BEDROCK_VERSION,
         "max_tokens": max_tokens,
         "messages": messages,
@@ -207,6 +224,26 @@ def build_bedrock_request_body(
     if system_prompt:
         body["system"] = system_prompt
     return body
+
+
+def extract_bedrock_text(response_body: dict) -> str:
+    """Extract assistant text from Anthropic or Nova InvokeModel JSON."""
+    data = response_body
+    if "body" in data and isinstance(data["body"], str):
+        data = json.loads(data["body"])
+
+    content = data.get("content") or []
+    if content and isinstance(content[0], dict) and content[0].get("text"):
+        return content[0]["text"]
+
+    output = data.get("output")
+    if isinstance(output, dict):
+        message = output.get("message") or output
+        content = message.get("content") or []
+        if content and isinstance(content[0], dict) and content[0].get("text"):
+            return content[0]["text"]
+
+    raise BedrockAPIError("Bedrock response missing text content")
 
 
 def _normalize_message_content(content: Any) -> Any:
@@ -257,8 +294,8 @@ class BedrockClient:
     ) -> None:
         usage = response_body.get("usage") or {}
         self.last_call_meta = {
-            "input_tokens": usage.get("input_tokens"),
-            "output_tokens": usage.get("output_tokens"),
+            "input_tokens": usage.get("input_tokens", usage.get("inputTokens")),
+            "output_tokens": usage.get("output_tokens", usage.get("outputTokens")),
             "api_model": api_model,
             "prompt": prompt,
             "system_prompt": system_prompt,
@@ -274,13 +311,7 @@ class BedrockClient:
         return json.loads(response["body"].read())
 
     def _extract_text(self, response_body: dict) -> str:
-        content = response_body.get("content") or []
-        if not content:
-            raise BedrockAPIError("Bedrock returned empty response")
-        first = content[0]
-        if isinstance(first, dict) and first.get("text"):
-            return first["text"]
-        raise BedrockAPIError("Bedrock response missing text content")
+        return extract_bedrock_text(response_body)
 
     def _build_conversion_prompt(
         self,
@@ -307,6 +338,7 @@ class BedrockClient:
         """Convert recipe text to structured JSON using Bedrock."""
         try:
             api_model = ModelSelection.get_api_model_name(model)
+            provider = ModelSelection.get_provider(model)
             prompt_template, system_prompt = resolve_prompt_defaults(prompt_template, system_prompt)
 
             logger.info(
@@ -324,7 +356,9 @@ class BedrockClient:
                 recipe_text, url, language, image_urls, prompt_template=prompt_template
             )
             messages = [{"role": "user", "content": prompt}]
-            body = build_bedrock_request_body(messages, system_prompt, self.max_tokens)
+            body = build_bedrock_request_body(
+                messages, system_prompt, self.max_tokens, provider=provider
+            )
             response_body = self._invoke(api_model, body)
             self._set_last_call_meta(response_body, api_model, prompt, system_prompt=system_prompt)
             text = self._extract_text(response_body)
@@ -351,6 +385,7 @@ class BedrockClient:
         """Convert recipe with validation feedback for retry."""
         try:
             api_model = ModelSelection.get_api_model_name(model)
+            provider = ModelSelection.get_provider(model)
             prompt_template, system_prompt = resolve_prompt_defaults(prompt_template, system_prompt)
 
             logger.info(
@@ -379,7 +414,9 @@ Validation Errors:
 Please fix these issues and return a corrected recipe JSON following the same schema requirements."""
                 messages.append({"role": "user", "content": feedback_message})
 
-            body = build_bedrock_request_body(messages, system_prompt, self.max_tokens)
+            body = build_bedrock_request_body(
+                messages, system_prompt, self.max_tokens, provider=provider
+            )
             response_body = self._invoke(api_model, body)
             self._set_last_call_meta(response_body, api_model, prompt, system_prompt=system_prompt)
             text = self._extract_text(response_body)
