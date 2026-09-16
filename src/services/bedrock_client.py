@@ -60,8 +60,8 @@ Right:
   Season   [salt, nutmeg] amount null   requires: [mix]
 To-taste items belong in ingredients with amount null, not in the note.
 
-Use note only information is added, that is not already implied by the title ingredients, utensils, and requirements. 
-All information will be displayed like this and should resemble an instruction: "{title} {note} {...ingredients} using {utensils}". 
+Use note only information is added, that is not already implied by the title ingredients, utensils, and requirements.
+All information will be displayed like this and should resemble an instruction: "{title} {note} {...ingredients} using {utensils}".
 Good example:
   title: Mix
   note: until smooth
