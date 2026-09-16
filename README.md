@@ -716,12 +716,25 @@ python -m src.eval compare <runA> <runB>
 
 Golden cases live in `evals/cases/`. Override the conversion prompt with `--prompt` or `promptFile` in `evals/config.json` (`--prompt` wins). Full operator workflow: [specs/006-eval-harness/quickstart.md](specs/006-eval-harness/quickstart.md).
 
+## Step Functions inspector
+
+Local HTML tool that lists recent production conversion executions (date, source URL, success/failure) and opens the Bedrock chat for one run. Recipe JSON in the chat is drawn as a Mermaid step graph. Uses your AWS credentials; Bedrock payloads in S3 expire after 1 day, so full chats are only available for recent runs.
+
+```bash
+source .venv/bin/activate
+python -m src.inspect
+# http://127.0.0.1:8766/
+```
+
+Optional `--port` and `--stage`. If `STATE_MACHINE_ARN` / `PAYLOAD_BUCKET_NAME` are unset, they are derived from `STAGE` (default `dev`) and the current AWS account. See `.env.example`.
+
 ## Project Structure
 
 ```
 src/
 ├── api/
 │   └── handler.py          # Lambda handler
+├── inspect/                # Local Step Functions run inspector
 ├── models/                 # Pydantic models
 │   ├── recipe.py
 │   ├── request.py
