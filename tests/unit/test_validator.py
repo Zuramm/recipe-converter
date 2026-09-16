@@ -253,3 +253,49 @@ class TestTreeStructureValidation:
         }
         errors = validate_tree_structure(recipe)
         assert errors == []
+
+    def test_multiple_roots_message_uses_step_ids_not_indexes(self):
+        recipe = {
+            "steps": [
+                {"id": "chop", "title": "Chop", "requires": []},
+                {"id": "simmer", "title": "Simmer", "requires": [0]},
+                {"id": "dice", "title": "Dice", "requires": []},
+                {"id": "garnish", "title": "Garnish", "requires": [2]},
+            ]
+        }
+        errors = validate_tree_structure(recipe)
+        error = next(e for e in errors if e.type == "MULTIPLE_ROOTS")
+        assert error.details["root_indices"] == [1, 3]
+        assert error.details["root_ids"] == ["simmer", "garnish"]
+        assert "simmer" in error.message
+        assert "garnish" in error.message
+        assert "[1, 3]" not in error.message
+        assert "root_indices" not in error.message
+
+    def test_shared_parent_message_uses_step_ids(self):
+        recipe = {
+            "steps": [
+                {"id": "chop", "requires": []},
+                {"id": "mix", "requires": [0]},
+                {"id": "fry", "requires": [0]},
+            ]
+        }
+        errors = validate_tree_structure(recipe)
+        error = next(e for e in errors if e.type == "SHARED_PARENT")
+        assert "chop" in error.message
+        assert "mix" in error.message
+        assert "fry" in error.message
+        assert "Step 0" not in error.message
+
+    def test_invalid_index_message_uses_step_id(self):
+        recipe = {
+            "steps": [
+                {"id": "chop", "requires": []},
+                {"id": "mix", "requires": [99]},
+            ]
+        }
+        errors = validate_indices(recipe)
+        assert errors
+        assert "mix" in errors[0].message
+        assert "Step 1" not in errors[0].message
+        assert "valid range" not in errors[0].message

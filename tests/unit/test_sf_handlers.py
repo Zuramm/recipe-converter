@@ -165,3 +165,71 @@ def test_validate_and_decide_retry(mock_text, mock_extract, mock_pp, mock_fmt):
     assert out["ok"] is False
     assert out["shouldRetry"] is True
     assert out["attempt"] == 2
+    assert [m["role"] for m in out["conversationHistory"]] == ["assistant"]
+    assert out["conversationHistory"][0]["content"] == "not json really"
+
+
+@patch("src.api.sf_handlers.format_validation_errors_for_llm", return_value="fix roots")
+@patch("src.api.sf_handlers.postprocess_llm_recipe")
+@patch("src.api.sf_handlers._extract_json_from_response")
+@patch("src.api.sf_handlers._get_text_from_bedrock_output")
+def test_validate_and_decide_appends_user_feedback_to_history(
+    mock_text, mock_extract, mock_pp, mock_fmt
+):
+    mock_text.return_value = "still broken"
+    mock_extract.side_effect = ValueError("no json")
+    prior_feedback = "Multiple root steps found"
+    out = sf_handlers.validate_and_decide(
+        {
+            "jobId": "j1",
+            "url": "https://example.com/r",
+            "language": "en",
+            "model": "haiku",
+            "attempt": 2,
+            "recipeText": "x",
+            "imageUrls": [],
+            "outputS3Uri": "s3://b/o.json",
+            "conversationHistory": [{"role": "assistant", "content": "first answer"}],
+            "validationFeedback": prior_feedback,
+        },
+        None,
+    )
+    roles = [m["role"] for m in out["conversationHistory"]]
+    assert roles == ["assistant", "user", "assistant"]
+    assert out["conversationHistory"][1]["content"] == sf_handlers._validation_feedback_message(
+        prior_feedback
+    )
+    assert out["conversationHistory"][2]["content"] == "still broken"
+
+
+@patch("src.api.sf_handlers._put_json")
+@patch("src.api.sf_handlers._s3_client")
+@patch("src.api.sf_handlers.get_payload_bucket_name")
+def test_prepare_bedrock_input_keeps_user_turns_from_history(mock_bucket, mock_s3, mock_put):
+    mock_bucket.return_value = "bucket"
+    mock_s3.return_value = MagicMock()
+    mock_put.return_value = "s3://bucket/in.json"
+    user_feedback = sf_handlers._validation_feedback_message("fix roots")
+    sf_handlers.prepare_bedrock_input(
+        {
+            "jobId": "j1",
+            "url": "https://example.com/r",
+            "language": "en",
+            "model": "haiku",
+            "attempt": 3,
+            "recipeText": "Boil pasta.",
+            "imageUrls": [],
+            "conversationHistory": [
+                {"role": "assistant", "content": "first answer"},
+                {"role": "user", "content": user_feedback},
+                {"role": "assistant", "content": "second answer"},
+            ],
+            "validationFeedback": "still two roots",
+        },
+        None,
+    )
+    body = mock_put.call_args[0][2]
+    roles = [m["role"] for m in body["messages"]]
+    assert roles == ["user", "assistant", "user", "assistant", "user"]
+    assert body["messages"][2]["content"] == user_feedback
+    assert "still two roots" in body["messages"][-1]["content"]

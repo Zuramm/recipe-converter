@@ -45,6 +45,17 @@ logger = get_logger(__name__)
 JOB_TIMEOUT_SECONDS = 5 * 60
 
 
+def _validation_feedback_message(feedback: str) -> str:
+    """User-turn text sent to Bedrock after a failed conversion attempt."""
+    return (
+        "The previous recipe conversion had validation errors. "
+        "Please correct them and return a valid JSON response.\n\n"
+        f"Validation Errors:\n{feedback}\n\n"
+        "Please fix these issues and return a corrected recipe JSON "
+        "following the same schema requirements."
+    )
+
+
 def _s3_client():
     return boto3.client("s3", region_name=os.getenv("AWS_REGION", "eu-central-1"))
 
@@ -151,18 +162,7 @@ def prepare_bedrock_input(event: Dict[str, Any], context: Any) -> Dict[str, Any]
         messages.extend(normalize_messages_for_bedrock(history))
     feedback = event.get("validationFeedback")
     if feedback:
-        messages.append(
-            {
-                "role": "user",
-                "content": (
-                    "The previous recipe conversion had validation errors. "
-                    "Please correct them and return a valid JSON response.\n\n"
-                    f"Validation Errors:\n{feedback}\n\n"
-                    "Please fix these issues and return a corrected recipe JSON "
-                    "following the same schema requirements."
-                ),
-            }
-        )
+        messages.append({"role": "user", "content": _validation_feedback_message(str(feedback))})
 
     body = build_bedrock_request_body(
         messages, system_prompt, provider=ModelSelection.get_provider(model)
@@ -190,6 +190,9 @@ def validate_and_decide(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     raw_text = _get_text_from_bedrock_output(output_uri)
 
     history = list(event.get("conversationHistory") or [])
+    feedback = event.get("validationFeedback")
+    if feedback:
+        history.append({"role": "user", "content": _validation_feedback_message(str(feedback))})
     history.append({"role": "assistant", "content": raw_text})
 
     out = {

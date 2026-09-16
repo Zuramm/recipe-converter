@@ -12,6 +12,25 @@ from src.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
+def step_display_id(step: Any, index: int) -> str:
+    """LLM-facing step name: ``id``, else ``title``, else a fallback label."""
+    if isinstance(step, dict):
+        for key in ("id", "title"):
+            value = step.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    return f"step {index}"
+
+
+def step_display_ids(steps: List[Any], indices: List[int]) -> List[str]:
+    """Map array indexes to LLM-facing step names."""
+    labels: List[str] = []
+    for index in indices:
+        step = steps[index] if isinstance(index, int) and 0 <= index < len(steps) else None
+        labels.append(step_display_id(step, index if isinstance(index, int) else -1))
+    return labels
+
+
 def step_id_map(steps: List[Any]) -> Dict[str, int]:
     """Map step `id` values to array indexes. First occurrence wins."""
     mapping: Dict[str, int] = {}
@@ -130,14 +149,22 @@ def validate_indices(recipe_data: dict) -> List[ValidationError]:
     id_to_index = step_id_map(steps)
 
     for step_idx, step in enumerate(steps):
+        label = step_display_id(step, step_idx)
         requires = step.get("requires", [])
         for req_idx in requires:
             if isinstance(req_idx, bool):
                 errors.append(
                     ValidationError(
                         type="INVALID_INDEX",
-                        message=f"Step {step_idx} has non-integer index in requires array: {req_idx}",
-                        details={"step_index": step_idx, "invalid_index": req_idx},
+                        message=(
+                            f"Step {label} has an invalid requires entry: {req_idx}. "
+                            "requires must list other steps by their id."
+                        ),
+                        details={
+                            "step_index": step_idx,
+                            "step_id": label,
+                            "invalid_index": req_idx,
+                        },
                     )
                 )
                 continue
@@ -147,13 +174,13 @@ def validate_indices(recipe_data: dict) -> List[ValidationError]:
                         ValidationError(
                             type="INVALID_INDEX",
                             message=(
-                                f"Step {step_idx} references invalid index {req_idx} "
-                                f"(valid range: 0-{num_steps - 1})"
+                                f"Step {label} requires unknown step {req_idx}. "
+                                "requires must list other steps by their id, not array indexes."
                             ),
                             details={
                                 "step_index": step_idx,
+                                "step_id": label,
                                 "invalid_index": req_idx,
-                                "valid_range": [0, num_steps - 1],
                             },
                         )
                     )
@@ -163,8 +190,15 @@ def validate_indices(recipe_data: dict) -> List[ValidationError]:
                 errors.append(
                     ValidationError(
                         type="INVALID_INDEX",
-                        message=(f"Step {step_idx} has unknown id in requires array: {req_idx}"),
-                        details={"step_index": step_idx, "invalid_index": req_idx},
+                        message=(
+                            f"Step {label} has unknown id in requires array: {req_idx}. "
+                            "requires must list other steps by their id."
+                        ),
+                        details={
+                            "step_index": step_idx,
+                            "step_id": label,
+                            "invalid_index": req_idx,
+                        },
                     )
                 )
 
@@ -226,30 +260,36 @@ def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
             )
         )
     elif len(root_indices) > 1:
+        root_ids = step_display_ids(steps, root_indices)
         errors.append(
             ValidationError(
                 type="MULTIPLE_ROOTS",
                 message=(
-                    f"Multiple root steps found: {root_indices}. "
+                    f"Multiple root steps found: {', '.join(root_ids)}. "
                     "Must have exactly one root (a step that no other step requires)."
                 ),
-                details={"root_indices": root_indices},
+                details={"root_indices": root_indices, "root_ids": root_ids},
             )
         )
 
     # 2. Single parent: each non-root appears in exactly one requires array
     for step_idx, parents in enumerate(used_by):
         if len(parents) > 1:
+            label = step_display_id(steps[step_idx], step_idx)
+            parent_ids = step_display_ids(steps, parents)
             errors.append(
                 ValidationError(
                     type="SHARED_PARENT",
                     message=(
-                        f"Step {step_idx} appears in multiple requires arrays: {parents}. "
+                        f"Step {label} appears in multiple requires arrays: "
+                        f"{', '.join(parent_ids)}. "
                         "Each step must have a single parent."
                     ),
                     details={
                         "step_index": step_idx,
+                        "step_id": label,
                         "referencing_steps": parents,
+                        "referencing_step_ids": parent_ids,
                     },
                 )
             )
@@ -280,11 +320,12 @@ def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
             if has_cycle(step_idx):
                 # Find the cycle path for error details
                 cycle_path = _find_cycle_path(step_idx, adjacency_list, num_steps)
+                cycle_ids = step_display_ids(steps, cycle_path)
                 errors.append(
                     ValidationError(
                         type="CYCLE_DETECTED",
-                        message=f"Dependency graph contains a cycle: {cycle_path}",
-                        details={"cycle_path": cycle_path},
+                        message=("Dependency graph contains a cycle: " + " -> ".join(cycle_ids)),
+                        details={"cycle_path": cycle_path, "cycle_ids": cycle_ids},
                     )
                 )
                 break  # One cycle error is enough

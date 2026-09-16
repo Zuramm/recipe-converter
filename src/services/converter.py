@@ -586,13 +586,9 @@ def format_validation_errors_for_llm(validation_errors: List[ValidationError]) -
     ]
 
     for i, error in enumerate(validation_errors, 1):
-        error_msg = f"{i}. {error.type}: {error.message}"
-        if error.details:
-            # Add relevant details
-            details_str = ", ".join(f"{k}: {v}" for k, v in error.details.items() if v is not None)
-            if details_str:
-                error_msg += f" ({details_str})"
-        error_messages.append(error_msg)
+        # Messages already use step ids. Do not dump details: they include
+        # internal array indexes (root_indices, step_index, cycle_path, …).
+        error_messages.append(f"{i}. {error.type}: {error.message}")
 
     error_messages.append(
         "\nPlease correct these errors and return a valid recipe JSON that passes all validation checks."

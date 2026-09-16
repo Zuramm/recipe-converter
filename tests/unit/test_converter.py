@@ -6,7 +6,11 @@ from unittest.mock import Mock, patch
 from src.models.request import ConversionRequest
 from src.models.response import ConversionResponse, ErrorResponse
 from src.models.validation import ValidationError
-from src.services.converter import convert_recipe, validate_language
+from src.services.converter import (
+    convert_recipe,
+    format_validation_errors_for_llm,
+    validate_language,
+)
 from src.services.url_extractor import URLExtractionError
 from src.utils.config import get_supported_languages
 
@@ -334,3 +338,19 @@ def test_remap_integer_requires_are_indexes_even_when_ids_are_numeric():
     }
     remap_step_requires_to_indices(data)
     assert data["steps"][1]["requires"] == [1]
+
+
+def test_format_validation_errors_for_llm_omits_internal_indexes():
+    text = format_validation_errors_for_llm(
+        [
+            ValidationError(
+                type="MULTIPLE_ROOTS",
+                message="Multiple root steps found: simmer, garnish.",
+                details={"root_indices": [3, 13], "root_ids": ["simmer", "garnish"]},
+            )
+        ]
+    )
+    assert "simmer" in text
+    assert "garnish" in text
+    assert "root_indices" not in text
+    assert "[3, 13]" not in text
