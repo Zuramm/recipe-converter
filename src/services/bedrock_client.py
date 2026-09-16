@@ -78,7 +78,7 @@ Bad example:
 - Show your work: Output any considerations made
 - All string values in the output must be in target language, except for duration and amount.
 - Sort branches by long duration or higher complexity first
-- The steps and their requirements should form a tree, meaning single root and no circles. This means no step should appear more than once in requires.
+- The steps and their requirements should form a tree with exactly one final step (the finished dish, required by nothing else) and no circles. Starting steps have empty requires. No step should appear more than once in requires.
 - If some part of the food is removed or split during cooking and added later and break the tree rule, note this in both steps note fields and break the connection.
 - The note of a step should be in parallel structure separated by commas. Avoid using note.
 - Less is more. Keep it short and don't repeat information. There is no need to repeat ingredients in title or note. Title should be a single verb. If there's a note should go together like title: Chop, note: finely.

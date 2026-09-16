@@ -169,7 +169,7 @@ def test_validate_and_decide_retry(mock_text, mock_extract, mock_pp, mock_fmt):
     assert out["conversationHistory"][0]["content"] == "not json really"
 
 
-@patch("src.api.sf_handlers.format_validation_errors_for_llm", return_value="fix roots")
+@patch("src.api.sf_handlers.format_validation_errors_for_llm", return_value="fix final steps")
 @patch("src.api.sf_handlers.postprocess_llm_recipe")
 @patch("src.api.sf_handlers._extract_json_from_response")
 @patch("src.api.sf_handlers._get_text_from_bedrock_output")
@@ -178,7 +178,7 @@ def test_validate_and_decide_appends_user_feedback_to_history(
 ):
     mock_text.return_value = "still broken"
     mock_extract.side_effect = ValueError("no json")
-    prior_feedback = "Multiple root steps found"
+    prior_feedback = "Multiple final steps found"
     out = sf_handlers.validate_and_decide(
         {
             "jobId": "j1",
@@ -209,7 +209,7 @@ def test_prepare_bedrock_input_keeps_user_turns_from_history(mock_bucket, mock_s
     mock_bucket.return_value = "bucket"
     mock_s3.return_value = MagicMock()
     mock_put.return_value = "s3://bucket/in.json"
-    user_feedback = sf_handlers._validation_feedback_message("fix roots")
+    user_feedback = sf_handlers._validation_feedback_message("fix final steps")
     sf_handlers.prepare_bedrock_input(
         {
             "jobId": "j1",
@@ -224,7 +224,7 @@ def test_prepare_bedrock_input_keeps_user_turns_from_history(mock_bucket, mock_s
                 {"role": "user", "content": user_feedback},
                 {"role": "assistant", "content": "second answer"},
             ],
-            "validationFeedback": "still two roots",
+            "validationFeedback": "still two final steps",
         },
         None,
     )
@@ -232,4 +232,4 @@ def test_prepare_bedrock_input_keeps_user_turns_from_history(mock_bucket, mock_s
     roles = [m["role"] for m in body["messages"]]
     assert roles == ["user", "assistant", "user", "assistant", "user"]
     assert body["messages"][2]["content"] == user_feedback
-    assert "still two roots" in body["messages"][-1]["content"]
+    assert "still two final steps" in body["messages"][-1]["content"]

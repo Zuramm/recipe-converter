@@ -565,6 +565,17 @@ def _extract_json_from_response(response_text: str) -> str:
         raise ValueError("No valid JSON found in Claude API response")
 
 
+# Internal error types keep spec names; the LLM sees cooking-tree wording.
+_LLM_ERROR_TYPE_LABELS = {
+    "MULTIPLE_ROOTS": "MULTIPLE_FINAL_STEPS",
+    "NO_ROOT": "NO_FINAL_STEP",
+}
+
+
+def _llm_error_type(error_type: str) -> str:
+    return _LLM_ERROR_TYPE_LABELS.get(error_type, error_type)
+
+
 def format_validation_errors_for_llm(validation_errors: List[ValidationError]) -> str:
     """
     Format validation errors for LLM feedback (per FR-007).
@@ -588,7 +599,7 @@ def format_validation_errors_for_llm(validation_errors: List[ValidationError]) -
     for i, error in enumerate(validation_errors, 1):
         # Messages already use step ids. Do not dump details: they include
         # internal array indexes (root_indices, step_index, cycle_path, …).
-        error_messages.append(f"{i}. {error.type}: {error.message}")
+        error_messages.append(f"{i}. {_llm_error_type(error.type)}: {error.message}")
 
     error_messages.append(
         "\nPlease correct these errors and return a valid recipe JSON that passes all validation checks."

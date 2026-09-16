@@ -191,7 +191,7 @@ class TestTreeStructureValidation:
         assert roots == [1, 3]
 
     def test_no_root_fails(self):
-        """Tree with no root should fail."""
+        """Tree with no final step should fail."""
         recipe = {
             "steps": [
                 {"requires": [1]},
@@ -236,7 +236,7 @@ class TestTreeStructureValidation:
                 {"requires": []},  # 3 Preheat
                 {"requires": [2]},  # 4 Scoop
                 {"requires": [4, 3]},  # 5 Bake
-                {"requires": [5]},  # 6 Cool (root)
+                {"requires": [5]},  # 6 Cool (final)
             ]
         }
         errors = validate_tree_structure(recipe)
@@ -269,8 +269,9 @@ class TestTreeStructureValidation:
         assert error.details["root_ids"] == ["simmer", "garnish"]
         assert "simmer" in error.message
         assert "garnish" in error.message
+        assert "final step" in error.message
         assert "[1, 3]" not in error.message
-        assert "root_indices" not in error.message
+        assert "root" not in error.message.lower()
 
     def test_shared_parent_message_uses_step_ids(self):
         recipe = {

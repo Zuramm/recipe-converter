@@ -345,12 +345,14 @@ def test_format_validation_errors_for_llm_omits_internal_indexes():
         [
             ValidationError(
                 type="MULTIPLE_ROOTS",
-                message="Multiple root steps found: simmer, garnish.",
+                message="Multiple final steps found: simmer, garnish.",
                 details={"root_indices": [3, 13], "root_ids": ["simmer", "garnish"]},
             )
         ]
     )
     assert "simmer" in text
     assert "garnish" in text
+    assert "MULTIPLE_FINAL_STEPS" in text
+    assert "MULTIPLE_ROOTS" not in text
     assert "root_indices" not in text
     assert "[3, 13]" not in text

@@ -212,12 +212,12 @@ def validate_indices(recipe_data: dict) -> List[ValidationError]:
 
 def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
     """
-    Validate tree structure: single root, single parents, no cycles (per FR-005).
+    Validate tree structure: one final step, single parents, no cycles (per FR-005).
 
-    The tree is rooted at the unique final step (nothing lists it in
-    ``requires``). Empty ``requires`` marks a leaf that can start immediately;
-    several leaves joining into one root is valid. A step may appear in at
-    most one other step's ``requires`` array.
+    The tree ends at the unique final step (the finished dish: nothing lists
+    it in ``requires``). Empty ``requires`` marks a starting step that can
+    begin immediately; several starts joining into one final step is valid.
+    A step may appear in at most one other step's ``requires`` array.
 
     Args:
         recipe_data: Recipe data as dictionary
@@ -234,9 +234,8 @@ def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
     num_steps = len(steps)
     id_to_index = step_id_map(steps)
 
-    # Edge: prerequisite -> dependent (req_idx is a child of step_idx in the
-    # cooking tree). The root is the unique final step: nothing requires it.
-    # Leaves may have empty requires (parallel starts) and that is allowed.
+    # Edge: prerequisite -> dependent. The unique final step is the finished
+    # dish: nothing requires it. Empty requires marks a starting step.
     adjacency_list = [[] for _ in range(num_steps)]
     used_by: List[List[int]] = [[] for _ in range(num_steps)]
 
@@ -248,31 +247,36 @@ def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
                 adjacency_list[req_idx].append(step_idx)
                 used_by[req_idx].append(step_idx)
 
-    # 1. Root: exactly one step that no other step lists in requires
-    root_indices = [idx for idx, parents in enumerate(used_by) if not parents]
-    if not root_indices:
+    # 1. Exactly one final step: nothing else lists it in requires
+    final_indices = [idx for idx, parents in enumerate(used_by) if not parents]
+    if not final_indices:
         errors.append(
             ValidationError(
                 type="NO_ROOT",
-                message="No root step found (every step is required by another; "
-                "the tree must end in exactly one final step)",
+                message=(
+                    "No final step found (every step is required by another). "
+                    "The tree must end in exactly one finished dish: a step that "
+                    "no other step lists in requires."
+                ),
                 details={},
             )
         )
-    elif len(root_indices) > 1:
-        root_ids = step_display_ids(steps, root_indices)
+    elif len(final_indices) > 1:
+        final_ids = step_display_ids(steps, final_indices)
         errors.append(
             ValidationError(
                 type="MULTIPLE_ROOTS",
                 message=(
-                    f"Multiple root steps found: {', '.join(root_ids)}. "
-                    "Must have exactly one root (a step that no other step requires)."
+                    f"Multiple final steps found: {', '.join(final_ids)}. "
+                    "These steps are not required by any later step, so they "
+                    "never join into one dish. Exactly one step must be the "
+                    "finished dish (a step that no other step lists in requires)."
                 ),
-                details={"root_indices": root_indices, "root_ids": root_ids},
+                details={"root_indices": final_indices, "root_ids": final_ids},
             )
         )
 
-    # 2. Single parent: each non-root appears in exactly one requires array
+    # 2. Single parent: each non-final step appears in exactly one requires array
     for step_idx, parents in enumerate(used_by):
         if len(parents) > 1:
             label = step_display_id(steps[step_idx], step_idx)
@@ -281,9 +285,9 @@ def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
                 ValidationError(
                     type="SHARED_PARENT",
                     message=(
-                        f"Step {label} appears in multiple requires arrays: "
+                        f"Step {label} is required by more than one later step: "
                         f"{', '.join(parent_ids)}. "
-                        "Each step must have a single parent."
+                        "Each step may appear in only one other step's requires array."
                     ),
                     details={
                         "step_index": step_idx,
