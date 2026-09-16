@@ -110,3 +110,42 @@ def test_postprocess_normalizes_string_amounts_and_durations():
     assert amounts["salt"] is None
     assert validate_json_schema(recipe) == []
     Recipe(**recipe)
+
+
+def test_postprocess_replaces_empty_source_url():
+    result = postprocess_llm_recipe(
+        {
+            "name": "Cookies",
+            "description": "Crisp",
+            "preparationDuration": "PT15M",
+            "cookingDuration": "PT10M",
+            "sourceUrl": "",
+            "ingredients": [],
+            "steps": [
+                {
+                    "title": "Mix",
+                    "note": "",
+                    "ingredients": [],
+                    "utensils": [],
+                    "requires": [],
+                }
+            ],
+        },
+        source_url="https://example.com/cookies",
+    )
+    assert result.ok
+    recipe = result.recipe
+    assert recipe is not None
+    assert recipe["sourceUrl"] == "https://example.com/cookies"
+    assert validate_json_schema(recipe) == []
+    Recipe(**recipe)
+
+
+def test_postprocess_replaces_invalid_source_url():
+    result = postprocess_llm_recipe(
+        {"name": "Soup", "sourceUrl": "not-a-url"},
+        source_url="https://example.com/soup",
+    )
+    assert result.ok
+    assert result.recipe is not None
+    assert result.recipe["sourceUrl"] == "https://example.com/soup"

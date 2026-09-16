@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 import re
 
 from src.models.validation import ValidationError
@@ -30,6 +31,17 @@ class PostprocessResult:
 def _fill_if_absent(obj: dict, key: str, default) -> None:
     if key not in obj or obj[key] is None:
         obj[key] = default
+
+
+def _http_url_or_none(value: Any) -> Optional[str]:
+    """Return a stripped http(s) URL, or None if the value cannot be one."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    parsed = urlparse(text)
+    if parsed.scheme in ("http", "https") and parsed.netloc:
+        return text
+    return None
 
 
 def _fill_ingredient_defaults(ingredient: dict) -> None:
@@ -199,7 +211,13 @@ def fill_recipe_defaults(recipe_data: dict, source_url: str) -> None:
     _fill_if_absent(recipe_data, "description", "")
     _fill_if_absent(recipe_data, "preparationDuration", "")
     _fill_if_absent(recipe_data, "cookingDuration", "")
-    _fill_if_absent(recipe_data, "sourceUrl", source_url)
+    # Empty or invalid sourceUrl fails Pydantic HttpUrl. Do not send that back
+    # to the model; use the conversion request URL when it is usable.
+    recipe_data["sourceUrl"] = (
+        _http_url_or_none(source_url)
+        or _http_url_or_none(recipe_data.get("sourceUrl"))
+        or source_url
+    )
     _fill_if_absent(recipe_data, "steps", [])
     _fill_if_absent(recipe_data, "ingredients", [])
     _fill_if_absent(recipe_data, "images", [])

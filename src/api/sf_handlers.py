@@ -233,7 +233,7 @@ def validate_and_decide(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         out["attempt"] = attempt + 1
         return out
 
-    pp = postprocess_llm_recipe(recipe_data)
+    pp = postprocess_llm_recipe(recipe_data, source_url=event.get("url"))
     if not pp.ok:
         out["validationFeedback"] = format_validation_errors_for_llm(pp.errors)
         out["error"] = {

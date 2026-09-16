@@ -136,6 +136,8 @@ def test_validate_and_decide_success(
     )
     assert out["ok"] is True
     assert out["shouldRetry"] is False
+    mock_pp.assert_called_once()
+    assert mock_pp.call_args.kwargs.get("source_url") == "https://example.com/r"
 
 
 @patch("src.api.sf_handlers.format_validation_errors_for_llm", return_value="fix")

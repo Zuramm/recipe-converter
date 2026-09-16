@@ -245,7 +245,7 @@ def test_fill_recipe_defaults_does_not_overwrite():
         "steps": [],
     }
     fill_recipe_defaults(data, "https://example.com/recipe")
-    assert data["sourceUrl"] == "https://kept.example/r"
+    assert data["sourceUrl"] == "https://example.com/recipe"
     assert data["ingredients"][0]["name"] == "salt"
 
 
