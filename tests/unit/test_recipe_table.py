@@ -106,3 +106,98 @@ def test_integer_requires_are_indexes_even_when_ids_are_numeric():
     )
     assert steps[1]["requires"] == [1]
     assert not any(p.kind == "invalid requires" for p in problems.problems)
+
+
+def _problem_messages(problems):
+    return [p.message for p in problems.problems]
+
+
+def test_multiple_roots_problem_uses_provided_ids():
+    rt = _load_recipe_table()
+    problems = rt.Problems()
+    steps, name = rt.normalize_recipe(
+        {
+            "name": "Soup",
+            "steps": [
+                _step("Scratch", [], "scratch-tomatoes"),
+                _step("Peel", ["scratch-tomatoes"], "peel-tomatoes"),
+                _step("Chop", ["peel-tomatoes"], "chop-tomatoes"),
+                _step("Dice", [], "dice-onions"),
+                _step("Press", [], "press-garlic"),
+                _step("Saute", ["dice-onions", "press-garlic"], "saute-onions-garlic"),
+                _step("Add tomatoes", ["saute-onions-garlic"], "add-tomatoes"),
+                _step("Add broth", ["add-tomatoes"], "add-broth-spices"),
+                _step("Cook", ["add-broth-spices"], "cook-soup"),
+                _step("Stir", ["cook-soup"], "stir-tomato-paste"),
+                _step("Blend", ["stir-tomato-paste"], "blend-soup"),
+                _step("Season", ["blend-soup"], "season-soup"),
+                _step("Garnish", ["season-soup"], "garnish-parsley"),
+            ],
+        },
+        problems,
+    )
+    rt.render_grid(steps, name, problems)
+    messages = _problem_messages(problems)
+    roots = next(m for m in messages if m.startswith("multiple roots"))
+    assert "chop-tomatoes" in roots
+    assert "garnish-parsley" in roots
+    assert "[2, 12]" not in roots
+
+
+def test_cycle_problem_uses_provided_ids():
+    rt = _load_recipe_table()
+    problems = rt.Problems()
+    steps, name = rt.normalize_recipe(
+        {
+            "name": "Loop",
+            "steps": [
+                _step("Mix", ["bake"], "mix"),
+                _step("Bake", ["mix"], "bake"),
+            ],
+        },
+        problems,
+    )
+    rt.render_grid(steps, name, problems)
+    cycle = next(p for p in problems.problems if p.kind == "cycle")
+    assert "mix" in cycle.message
+    assert "bake" in cycle.message
+    assert "dropping mix -> bake" in cycle.message or "dropping bake -> mix" in cycle.message
+    assert cycle.broken_by[0] in (0, 1)
+    assert cycle.broken_by[1] in (0, 1)
+
+
+def test_dag_to_tree_problem_uses_provided_ids():
+    rt = _load_recipe_table()
+    problems = rt.Problems()
+    steps, name = rt.normalize_recipe(
+        {
+            "name": "Share",
+            "steps": [
+                _step("Chop", [], "chop"),
+                _step("Mix", ["chop"], "mix"),
+                _step("Bake", ["chop"], "bake"),
+            ],
+        },
+        problems,
+    )
+    rt.render_grid(steps, name, problems)
+    dag = next(p for p in problems.problems if p.kind == "dag-to-tree")
+    assert "chop" in dag.message
+    assert "mix" in dag.message
+    assert "bake" in dag.message
+    assert "step 0" not in dag.message
+
+
+def test_problem_messages_fall_back_to_index_without_id():
+    rt = _load_recipe_table()
+    problems = rt.Problems()
+    steps, name = rt.normalize_recipe(
+        {
+            "name": "Two trees",
+            "steps": [_step("Mix", []), _step("Garnish", [])],
+        },
+        problems,
+    )
+    rt.render_grid(steps, name, problems)
+    roots = next(p.message for p in problems.problems if p.kind == "multiple roots")
+    assert roots == "multiple roots [0, 1]; laid out separately"

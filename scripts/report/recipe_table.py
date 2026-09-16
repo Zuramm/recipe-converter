@@ -104,16 +104,18 @@ class Problem:
 class InvalidStepProblem(Problem):
     def __init__(self, index: int, item: Any) -> None:
         super().__init__(
-            "invalid step", f"step {index} is {type(item).__name__}, defaulted to empty step"
+            "invalid step",
+            f"step {step_label(item, index)} is {type(item).__name__}, defaulted to empty step",
         )
         self.index = index
         self.item = item
 
 
 class MissingFieldProblem(Problem):
-    def __init__(self, index: int, field: str, default: Any) -> None:
+    def __init__(self, index: int, field: str, default: Any, label: str | None = None) -> None:
+        shown = label if label is not None else str(index)
         super().__init__(
-            "missing field", f"step {index} missing '{field}', defaulted to {default!r}"
+            "missing field", f"step {shown} missing '{field}', defaulted to {default!r}"
         )
         self.index = index
         self.field = field
@@ -121,10 +123,13 @@ class MissingFieldProblem(Problem):
 
 
 class InvalidFieldProblem(Problem):
-    def __init__(self, index: int, field: str, value: Any, default: Any) -> None:
+    def __init__(
+        self, index: int, field: str, value: Any, default: Any, label: str | None = None
+    ) -> None:
+        shown = label if label is not None else str(index)
         super().__init__(
             "invalid field",
-            f"step {index} '{field}' is {type(value).__name__}, defaulted to {default!r}",
+            f"step {shown} '{field}' is {type(value).__name__}, defaulted to {default!r}",
         )
         self.index = index
         self.field = field
@@ -133,20 +138,22 @@ class InvalidFieldProblem(Problem):
 
 
 class InvalidRequiresNotAnIntProblem(Problem):
-    def __init__(self, index: int, requires: Any) -> None:
+    def __init__(self, index: int, requires: Any, label: str | None = None) -> None:
+        shown = label if label is not None else str(index)
         super().__init__(
             "invalid requires",
-            f"step {index} requires {requires!r} (not a known step id or index), dropped",
+            f"step {shown} requires {requires!r} (not a known step id or index), dropped",
         )
         self.index = index
         self.requires = requires
 
 
 class InvalidRequiresOutOfRangeProblem(Problem):
-    def __init__(self, index: int, requires: int, count: int) -> None:
+    def __init__(self, index: int, requires: int, count: int, label: str | None = None) -> None:
+        shown = label if label is not None else str(index)
         super().__init__(
             "invalid requires",
-            f"step {index} requires {requires} (out of range 0..{count - 1}), dropped",
+            f"step {shown} requires {requires} (out of range 0..{count - 1}), dropped",
         )
         self.index = index
         self.requires = requires
@@ -154,28 +161,44 @@ class InvalidRequiresOutOfRangeProblem(Problem):
 
 
 class CycleProblem(Problem):
-    def __init__(self, cycle: list[int], broken_by: tuple[int, int]) -> None:
+    def __init__(
+        self,
+        cycle: list[int],
+        broken_by: tuple[int, int],
+        steps: list[Any] | None = None,
+    ) -> None:
+        src, dst = broken_by
         super().__init__(
-            "cycle", f"broke cycle {ids(cycle)} by dropping {broken_by[0]} -> {broken_by[1]}"
+            "cycle",
+            f"broke cycle {ids(cycle, steps)} by dropping {label_at(steps, src)} -> {label_at(steps, dst)}",
         )
         self.cycle = cycle
         self.broken_by = broken_by
 
 
 class InvalidRequiresDuplicateProblem(Problem):
-    def __init__(self, index: int, requires: int) -> None:
+    def __init__(self, index: int, requires: int, steps: list[Any] | None = None) -> None:
         super().__init__(
-            "invalid requires", f"step {index} lists {requires} more than once, dropped duplicate"
+            "invalid requires",
+            f"step {label_at(steps, index)} lists {label_at(steps, requires)} more than once, dropped duplicate",
         )
         self.index = index
         self.requires = requires
 
 
 class DagToTreeProblem(Problem):
-    def __init__(self, child: int, parents: list[int], kept: int, dropped: list[int]) -> None:
+    def __init__(
+        self,
+        child: int,
+        parents: list[int],
+        kept: int,
+        dropped: list[int],
+        steps: list[Any] | None = None,
+    ) -> None:
         super().__init__(
             "dag-to-tree",
-            f"step {child} had multiple parents {ids(parents)}; kept {parents[0]}, dropped {child} from requires of {ids(parents[1:])}",
+            f"step {label_at(steps, child)} had multiple parents {ids(parents, steps)}; "
+            f"kept {label_at(steps, kept)}, dropped {label_at(steps, child)} from requires of {ids(dropped, steps)}",
         )
         self.child = child
         self.parents = parents
@@ -186,7 +209,8 @@ class DagToTreeProblem(Problem):
 class SingleObjectProblem(Problem):
     def __init__(self, index: int, item: Any) -> None:
         super().__init__(
-            "single object", f"step {index} is a single object, converted to a one-element array"
+            "single object",
+            f"step {step_label(item, index)} is a single object, converted to a one-element array",
         )
         self.index = index
         self.item = item
@@ -212,43 +236,63 @@ class InvalidRecipeProblem(Problem):
 
 
 class InvalidStepIngredientTypeProblem(Problem):
-    def __init__(self, index: int, ingredient: Any) -> None:
+    def __init__(self, index: int, ingredient: Any, label: str | None = None) -> None:
+        shown = label if label is not None else str(index)
         super().__init__(
             "invalid step ingredient",
-            f"step {index} ingredient {index} is {type(ingredient).__name__}, defaulted to empty ingredient",
+            f"step {shown} ingredient {index} is {type(ingredient).__name__}, defaulted to empty ingredient",
         )
         self.index = index
         self.ingredient = ingredient
 
 
 class InvalidStepIngredientNameProblem(Problem):
-    def __init__(self, index: int, ingredient: Any) -> None:
+    def __init__(self, index: int, ingredient: Any, label: str | None = None) -> None:
+        shown = label if label is not None else str(index)
         super().__init__(
             "invalid step ingredient",
-            f"step {index} ingredient {index} is {type(ingredient).__name__}, defaulted to empty ingredient",
+            f"step {shown} ingredient {index} is {type(ingredient).__name__}, defaulted to empty ingredient",
         )
         self.index = index
         self.ingredient = ingredient
 
 
 class DisconnectedStepProblem(Problem):
-    def __init__(self, leftover: list[int], roots: list[int]) -> None:
+    def __init__(
+        self, leftover: list[int], roots: list[int], steps: list[Any] | None = None
+    ) -> None:
         super().__init__(
             "disconnected",
-            f"steps {ids(leftover)} not reachable from roots {ids(roots)}; laid out separately",
+            f"steps {ids(leftover, steps)} not reachable from roots {ids(roots, steps)}; laid out separately",
         )
         self.leftover = leftover
         self.roots = roots
 
 
 class MultipleRootsProblem(Problem):
-    def __init__(self, roots: list[int]) -> None:
-        super().__init__("multiple roots", f"multiple roots {ids(roots)}; laid out separately")
+    def __init__(self, roots: list[int], steps: list[Any] | None = None) -> None:
+        super().__init__(
+            "multiple roots", f"multiple roots {ids(roots, steps)}; laid out separately"
+        )
         self.roots = roots
 
 
-def ids(values: list[int]) -> str:
-    return "[" + ", ".join(str(v) for v in values) + "]"
+def step_label(step: Any, index: int) -> str:
+    if isinstance(step, dict):
+        sid = step.get("id")
+        if sid not in (None, ""):
+            return str(sid)
+    return str(index)
+
+
+def label_at(steps: list[Any] | None, index: int) -> str:
+    if steps is None or index < 0 or index >= len(steps):
+        return str(index)
+    return step_label(steps[index], index)
+
+
+def ids(values: list[int], steps: list[Any] | None = None) -> str:
+    return "[" + ", ".join(label_at(steps, v) for v in values) + "]"
 
 
 def as_int(value: Any) -> int | None:
@@ -418,10 +462,11 @@ def normalize_step(item: Any, index: int, problems: Problems) -> dict[str, Any]:
         problems.report(InvalidStepProblem(index, item))
         item = {}
 
+    label = step_label(item, index)
     step: dict[str, Any] = {}
     for field, default in STEP_FIELDS:
         if field not in item:
-            problems.report(MissingFieldProblem(index, field, default))
+            problems.report(MissingFieldProblem(index, field, default, label=label))
             step[field] = [] if isinstance(default, list) else default
             continue
         step[field] = item[field]
@@ -432,22 +477,24 @@ def normalize_step(item: Any, index: int, problems: Problems) -> dict[str, Any]:
         step["note"] = "" if step["note"] is None else str(step["note"])
 
     if not isinstance(step["ingredients"], list):
-        problems.report(InvalidFieldProblem(index, "ingredients", step["ingredients"], []))
+        problems.report(
+            InvalidFieldProblem(index, "ingredients", step["ingredients"], [], label=label)
+        )
         step["ingredients"] = []
     if not isinstance(step["utensils"], list):
-        problems.report(InvalidFieldProblem(index, "utensils", step["utensils"], []))
+        problems.report(InvalidFieldProblem(index, "utensils", step["utensils"], [], label=label))
         step["utensils"] = []
     else:
         step["utensils"] = [str(u) for u in step["utensils"]]
 
     if not isinstance(step["requires"], list):
-        problems.report(InvalidFieldProblem(index, "requires", step["requires"], []))
+        problems.report(InvalidFieldProblem(index, "requires", step["requires"], [], label=label))
         step["requires"] = []
     else:
         cleaned: list[int] = []
         for req in step["requires"]:
             if isinstance(req, bool) or not isinstance(req, int):
-                problems.report(InvalidRequiresNotAnIntProblem(index, req))
+                problems.report(InvalidRequiresNotAnIntProblem(index, req, label=label))
                 continue
             cleaned.append(req)
         step["requires"] = cleaned
@@ -467,18 +514,19 @@ def clean_requires(steps: list[dict[str, Any]], problems: Problems) -> None:
     for i, step in enumerate(steps):
         cleaned: list[int] = []
         seen: set[int] = set()
+        label = step_label(step, i)
         for req in list(step.get("requires") or []):
             if not isinstance(req, int) or isinstance(req, bool):
-                problems.report(InvalidRequiresNotAnIntProblem(i, req))
+                problems.report(InvalidRequiresNotAnIntProblem(i, req, label=label))
                 continue
             if req < 0 or req >= count:
-                problems.report(InvalidRequiresOutOfRangeProblem(i, req, count))
+                problems.report(InvalidRequiresOutOfRangeProblem(i, req, count, label=label))
                 continue
             if req == i:
-                problems.report(CycleProblem([i], (i, i)))
+                problems.report(CycleProblem([i], (i, i), steps=steps))
                 continue
             if req in seen:
-                problems.report(InvalidRequiresDuplicateProblem(i, req))
+                problems.report(InvalidRequiresDuplicateProblem(i, req, steps=steps))
                 continue
             seen.add(req)
             cleaned.append(req)
@@ -530,7 +578,7 @@ def break_cycles(steps: list[dict[str, Any]], problems: Problems) -> None:
         src, dst = cycle[-2], cycle[-1]
         before = list(steps[src]["requires"])
         steps[src]["requires"] = [r for r in before if r != dst]
-        problems.report(CycleProblem(cycle, (src, dst)))
+        problems.report(CycleProblem(cycle, (src, dst), steps=steps))
         if steps[src]["requires"] == before:
             return
 
@@ -549,7 +597,7 @@ def dag_to_tree(steps: list[dict[str, Any]], problems: Problems) -> None:
         keep, dropped = pars[0], pars[1:]
         for parent in dropped:
             steps[parent]["requires"] = [r for r in steps[parent]["requires"] if r != child]
-        problems.report(DagToTreeProblem(child, pars, keep, dropped))
+        problems.report(DagToTreeProblem(child, pars, keep, dropped, steps=steps))
 
 
 def sanitize_graph(steps: list[dict[str, Any]], problems: Problems) -> None:
@@ -596,15 +644,18 @@ def format_amount(amount: Any) -> str:
     return text
 
 
-def format_ingredients(ingredients: list[Any], step_index: int, problems: Problems) -> str:
+def format_ingredients(
+    ingredients: list[Any], step_index: int, problems: Problems, step: Any = None
+) -> str:
     parts: list[str] = []
-    for j, item in enumerate(ingredients):
+    label = step_label(step, step_index)
+    for item in ingredients:
         if not isinstance(item, dict):
-            problems.report(InvalidStepIngredientTypeProblem(step_index, item))
+            problems.report(InvalidStepIngredientTypeProblem(step_index, item, label=label))
             continue
         name = item.get("name", "")
         if not name:
-            problems.report(InvalidStepIngredientNameProblem(step_index, item))
+            problems.report(InvalidStepIngredientNameProblem(step_index, item, label=label))
             continue
         amount = format_amount(item.get("amount"))
         parts.append(f"{amount} {name}" if amount else str(name))
@@ -727,11 +778,11 @@ def layout_forest(
 
     leftover = [i for i in range(count) if i not in assigned]
     if leftover:
-        problems.report(DisconnectedStepProblem(leftover, roots))
+        problems.report(DisconnectedStepProblem(leftover, roots, steps=steps))
         components.append(leftover)
 
     if len(roots) > 1:
-        problems.report(MultipleRootsProblem(roots))
+        problems.report(MultipleRootsProblem(roots, steps=steps))
 
     offset = 0
     max_cols = 1
@@ -775,7 +826,7 @@ def render_grid(steps: list[dict[str, Any]], name: str, problems: Problems) -> s
         ingredients_html = render_line(
             "ingredients",
             "",
-            format_ingredients(step.get("ingredients") or [], i, problems),
+            format_ingredients(step.get("ingredients") or [], i, problems, step),
         )
         utensils = ", ".join(str(item) for item in (step.get("utensils") or []))
         utensils_html = render_line("utensils", "using ", utensils)
@@ -795,7 +846,7 @@ def render_grid(steps: list[dict[str, Any]], name: str, problems: Problems) -> s
                 margin_top=margin_top,
                 align_self="stretch",
                 index=i,
-                label=html.escape(str(step["id"] if "id" in step else i)),
+                label=html.escape(step_label(step, i)),
                 title=html.escape(str(step.get("title", ""))),
                 note=note_html,
                 ingredients=ingredients_html,
