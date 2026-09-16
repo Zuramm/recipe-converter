@@ -186,18 +186,6 @@ def convert_recipe_traced(
                 extra={"length": len(recipe_text)},
             )
 
-        # Limit images to first 50 to avoid overwhelming the AI prompt
-        original_image_count = len(image_urls)
-        if len(image_urls) > 50:
-            image_urls = image_urls[:50]
-            logger.info(
-                "Limited images to first 50",
-                extra={
-                    "original_count": original_image_count,
-                    "limited_count": len(image_urls),
-                },
-            )
-
         logger.info(
             "Extracted recipe content and images",
             extra={"text_length": len(recipe_text), "image_count": len(image_urls)},
@@ -280,7 +268,6 @@ def convert_recipe_traced(
                     url=str(request.url),
                     language=request.language,
                     model=request.model,
-                    image_urls=image_urls,
                     prompt_template=prompt_template,
                     system_prompt=system_prompt,
                 )
@@ -301,7 +288,6 @@ def convert_recipe_traced(
                     model=request.model,
                     conversation_history=conversation_history,
                     validation_errors=validation_feedback,
-                    image_urls=image_urls,
                     prompt_template=prompt_template,
                     system_prompt=system_prompt,
                 )
@@ -349,7 +335,11 @@ def convert_recipe_traced(
                     )
                 continue
 
-            processed = postprocess_llm_recipe(recipe_data, source_url=str(request.url))
+            processed = postprocess_llm_recipe(
+                recipe_data,
+                source_url=str(request.url),
+                image_urls=image_urls,
+            )
             if not processed.ok:
                 last_validation_errors = processed.errors
                 parsed_for_trace = processed.recipe or recipe_data

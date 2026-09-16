@@ -6,7 +6,7 @@ import requests
 from bs4 import BeautifulSoup
 from readability import Document
 from typing import List, Union, Tuple, Optional
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 from pydantic import HttpUrl, ValidationError as PydanticValidationError
 
 from src.utils.logging import get_logger
@@ -88,6 +88,34 @@ def _collect_instruction_texts(instructions) -> List[str]:
     return texts
 
 
+def _load_json_ld_nodes(html_content: str) -> List[dict]:
+    """Parse application/ld+json scripts into a flat list of dict nodes."""
+    nodes: List[dict] = []
+    try:
+        soup = BeautifulSoup(html_content, "html.parser")
+        for script in soup.find_all("script", type="application/ld+json"):
+            try:
+                raw = script.string if script.string is not None else script.get_text()
+                if not raw or not raw.strip():
+                    continue
+                data = json.loads(raw)
+                for node in _iter_json_ld_nodes(data):
+                    if isinstance(node, dict):
+                        nodes.append(node)
+            except (json.JSONDecodeError, KeyError, AttributeError, TypeError) as e:
+                logger.debug(
+                    "Failed to parse JSON-LD script",
+                    extra={"error": str(e)},
+                )
+                continue
+    except Exception as e:
+        logger.debug(
+            "Error extracting from JSON-LD",
+            extra={"error": str(e)},
+        )
+    return nodes
+
+
 def _extract_from_json_ld(html_content: str) -> Optional[str]:
     """
     Extract recipe content from JSON-LD structured data.
@@ -99,62 +127,39 @@ def _extract_from_json_ld(html_content: str) -> Optional[str]:
         Extracted recipe text if found, None otherwise
     """
     try:
-        soup = BeautifulSoup(html_content, "html.parser")
-        json_scripts = soup.find_all("script", type="application/ld+json")
-
-        for script in json_scripts:
-            try:
-                raw = script.string if script.string is not None else script.get_text()
-                if not raw or not raw.strip():
-                    continue
-                data = json.loads(raw)
-
-                for recipe_data in _iter_json_ld_nodes(data):
-                    if not isinstance(recipe_data, dict):
-                        continue
-                    if not _json_ld_type_includes(recipe_data, "Recipe"):
-                        continue
-
-                    name = _first_string(recipe_data.get("name", ""))
-                    description = _first_string(recipe_data.get("description", ""))
-                    instruction_texts = _collect_instruction_texts(
-                        recipe_data.get("recipeInstructions")
-                    )
-                    if not instruction_texts:
-                        continue
-
-                    parts = []
-                    if name:
-                        parts.append(name)
-                    if description:
-                        parts.append(description)
-                    parts.extend(instruction_texts)
-
-                    ingredients = recipe_data.get("recipeIngredient", [])
-                    ingredient_list = [
-                        ingredient
-                        for ingredient in _as_list(ingredients)
-                        if isinstance(ingredient, str) and ingredient.strip()
-                    ]
-                    if ingredient_list:
-                        parts.append(
-                            "\nZutaten:\n" + "\n".join(f"- {ing}" for ing in ingredient_list)
-                        )
-
-                    recipe_text = "\n\n".join(parts)
-                    if len(recipe_text.strip()) > 50:
-                        logger.info(
-                            "Extracted recipe from JSON-LD structured data",
-                            extra={"steps": len(instruction_texts), "length": len(recipe_text)},
-                        )
-                        return recipe_text
-
-            except (json.JSONDecodeError, KeyError, AttributeError, TypeError) as e:
-                logger.debug(
-                    "Failed to parse JSON-LD script",
-                    extra={"error": str(e)},
-                )
+        for recipe_data in _load_json_ld_nodes(html_content):
+            if not _json_ld_type_includes(recipe_data, "Recipe"):
                 continue
+
+            name = _first_string(recipe_data.get("name", ""))
+            description = _first_string(recipe_data.get("description", ""))
+            instruction_texts = _collect_instruction_texts(recipe_data.get("recipeInstructions"))
+            if not instruction_texts:
+                continue
+
+            parts = []
+            if name:
+                parts.append(name)
+            if description:
+                parts.append(description)
+            parts.extend(instruction_texts)
+
+            ingredients = recipe_data.get("recipeIngredient", [])
+            ingredient_list = [
+                ingredient
+                for ingredient in _as_list(ingredients)
+                if isinstance(ingredient, str) and ingredient.strip()
+            ]
+            if ingredient_list:
+                parts.append("\nZutaten:\n" + "\n".join(f"- {ing}" for ing in ingredient_list))
+
+            recipe_text = "\n\n".join(parts)
+            if len(recipe_text.strip()) > 50:
+                logger.info(
+                    "Extracted recipe from JSON-LD structured data",
+                    extra={"steps": len(instruction_texts), "length": len(recipe_text)},
+                )
+                return recipe_text
 
         return None
     except Exception as e:
@@ -385,128 +390,239 @@ def _is_icon_or_navigation_image(url: str) -> bool:
     return False
 
 
+MAX_RECIPE_IMAGES = 10
+
+
+def _image_dedup_key(url: str) -> str:
+    """Same photo under different crops/query params should collapse to one URL."""
+    parsed = urlparse(url)
+    return f"{parsed.scheme.lower()}://{parsed.netloc.lower()}{parsed.path}"
+
+
+def _is_unusable_image_url(url: str) -> bool:
+    """Reject placeholders, data URIs, and non-photo assets."""
+    if not url or not isinstance(url, str):
+        return True
+    text = url.strip()
+    if not text or "{" in text or "}" in text:
+        return True
+    lower = text.lower()
+    if lower.startswith(("data:", "javascript:", "about:")):
+        return True
+    path = urlparse(text).path.lower()
+    if path.endswith((".svg", ".ico", ".bmp", ".mp4", ".webm", ".mp3", ".js", ".css")):
+        return True
+    return False
+
+
+def _best_srcset_url(srcset: str) -> Optional[str]:
+    """Return the largest candidate from a srcset attribute."""
+    best_url: Optional[str] = None
+    best_score = -1
+    for entry in srcset.split(","):
+        parts = entry.strip().split()
+        if not parts:
+            continue
+        url = parts[0]
+        score = 0
+        if len(parts) > 1:
+            descriptor = parts[1].lower()
+            try:
+                if descriptor.endswith("w"):
+                    score = int(descriptor[:-1])
+                elif descriptor.endswith("x"):
+                    score = int(float(descriptor[:-1]) * 1000)
+            except TypeError, ValueError:
+                score = 0
+        if score >= best_score:
+            best_score = score
+            best_url = url
+    return best_url
+
+
+def _url_from_img_element(element, source_url: str) -> Optional[str]:
+    """Prefer the largest srcset URL, then lazy-load attrs, then src."""
+    srcset = element.get("srcset") or element.get("data-srcset")
+    if srcset:
+        best = _best_srcset_url(srcset)
+        if best:
+            return urljoin(source_url, best)
+    for attr in ("data-src", "data-lazy-src", "data-original", "src"):
+        value = element.get(attr)
+        if value and str(value).strip():
+            return urljoin(source_url, str(value).strip())
+    return None
+
+
+def _images_from_img_tags(html_content: str, source_url: str) -> List[str]:
+    """Collect candidate URLs from img/source tags in a HTML fragment."""
+    soup = BeautifulSoup(html_content, "html.parser")
+    urls: List[str] = []
+    for element in soup.find_all(["img", "source"]):
+        url = _url_from_img_element(element, source_url)
+        if url:
+            urls.append(url)
+    return urls
+
+
+def _image_value_to_urls(value, by_id: dict, seen_ids: Optional[set] = None) -> List[str]:
+    """Flatten schema.org image values (URL, ImageObject, @id ref, lists)."""
+    if seen_ids is None:
+        seen_ids = set()
+    urls: List[str] = []
+    for item in _as_list(value):
+        if isinstance(item, str):
+            text = item.strip()
+            if not text:
+                continue
+            if text in by_id and text not in seen_ids:
+                seen_ids.add(text)
+                urls.extend(_image_value_to_urls(by_id[text], by_id, seen_ids))
+            else:
+                urls.append(text)
+            continue
+        if not isinstance(item, dict):
+            continue
+        url = item.get("url") or item.get("contentUrl")
+        if isinstance(url, str) and url.strip():
+            urls.append(url.strip())
+            continue
+        node_id = item.get("@id")
+        if isinstance(node_id, str) and node_id and node_id not in seen_ids:
+            seen_ids.add(node_id)
+            if node_id in by_id:
+                urls.extend(_image_value_to_urls(by_id[node_id], by_id, seen_ids))
+    return urls
+
+
+def _images_from_json_ld(html_content: str) -> List[str]:
+    """Recipe.image from JSON-LD, resolving ImageObject @id references."""
+    nodes = _load_json_ld_nodes(html_content)
+    by_id = {node["@id"]: node for node in nodes if isinstance(node.get("@id"), str)}
+    urls: List[str] = []
+    for node in nodes:
+        if not _json_ld_type_includes(node, "Recipe"):
+            continue
+        urls.extend(_image_value_to_urls(node.get("image"), by_id))
+    return urls
+
+
+def _images_from_meta(html_content: str, source_url: str) -> List[str]:
+    """Open Graph / Twitter / link rel=image_src photos."""
+    soup = BeautifulSoup(html_content, "html.parser")
+    urls: List[str] = []
+
+    def add_content(value: Optional[str]) -> None:
+        if value and str(value).strip():
+            urls.append(urljoin(source_url, str(value).strip()))
+
+    for prop in ("og:image", "og:image:url"):
+        for tag in soup.find_all("meta", attrs={"property": prop}):
+            add_content(tag.get("content"))
+    for name in ("twitter:image", "twitter:image:src", "og:image"):
+        for tag in soup.find_all("meta", attrs={"name": name}):
+            add_content(tag.get("content"))
+    for tag in soup.find_all("link"):
+        rel = tag.get("rel") or []
+        rel_values = rel if isinstance(rel, list) else [rel]
+        if any(str(item).lower() == "image_src" for item in rel_values):
+            add_content(tag.get("href"))
+    return urls
+
+
+def _images_from_main_content(html_content: str, source_url: str) -> List[str]:
+    """Images inside readability's main content, not the whole chrome."""
+    try:
+        readable_html = Document(html_content).summary()
+    except Exception as e:
+        logger.debug(
+            "Readability image extraction failed",
+            extra={"source_url": source_url, "error": str(e)},
+        )
+        return []
+    return _images_from_img_tags(readable_html, source_url)
+
+
+def _finalize_image_urls(urls: List[str], source_url: str, *, apply_icon_filter: bool) -> List[str]:
+    """Validate, optionally drop icons, and dedupe near-identical crops."""
+    finalized: List[str] = []
+    seen_keys = set()
+    for url in urls:
+        if not isinstance(url, str) or not url.strip():
+            continue
+        absolute = urljoin(source_url, url.strip())
+        if _is_unusable_image_url(absolute):
+            continue
+        if apply_icon_filter and _is_icon_or_navigation_image(absolute):
+            continue
+        try:
+            HttpUrl(absolute)
+        except PydanticValidationError, ValueError:
+            continue
+        key = _image_dedup_key(absolute)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        finalized.append(absolute)
+        if len(finalized) >= MAX_RECIPE_IMAGES:
+            break
+    return finalized
+
+
 def extract_image_urls(html_content: str, source_url: str) -> List[str]:
     """
-    Extract image URLs from HTML content using multiple methods.
+    Extract recipe image URLs, preferring structured metadata over page chrome.
 
-    Extracts image URLs from:
-    - <img> tags (src and srcset attributes)
-    - Regex pattern matching for image URLs in HTML (data attributes, CSS, etc.)
-    - Filters out icons and navigation images before returning
+    Priority:
+    1. JSON-LD Recipe.image (including ImageObject @id refs)
+    2. og:image / twitter:image / link rel=image_src
+    3. Images in the main article (readability), then remaining <img> tags
 
     Args:
         html_content: HTML content from webpage
         source_url: Source URL for relative URL conversion
 
     Returns:
-        List of normalized, validated, unique image URLs (icons/navigation filtered out)
+        List of normalized, validated, unique recipe image URLs
     """
     try:
-        image_urls = []  # Use list to preserve order
-        seen = set()  # Use set to track duplicates
-
-        # Method 1: Extract from <img> tags
-        soup = BeautifulSoup(html_content, "html.parser")
-        for img in soup.find_all("img"):
-            # Get src attribute
-            if img.get("src"):
-                url = img["src"]
-                absolute_url = urljoin(source_url, url)
-                if absolute_url not in seen:
-                    image_urls.append(absolute_url)
-                    seen.add(absolute_url)
-
-            # Parse srcset attribute
-            if img.get("srcset"):
-                srcset = img["srcset"]
-                for entry in srcset.split(","):
-                    entry = entry.strip()
-                    if entry:
-                        # Get URL before descriptor (e.g., "url1 1x" -> "url1")
-                        url = entry.split()[0]
-                        absolute_url = urljoin(source_url, url)
-                        if absolute_url not in seen:
-                            image_urls.append(absolute_url)
-                            seen.add(absolute_url)
-
-            # Check data attributes (data-src, data-lazy-src, etc.)
-            for attr in img.attrs:
-                if attr.startswith("data-") and ("src" in attr.lower() or "image" in attr.lower()):
-                    url = img.get(attr)
-                    if url:
-                        absolute_url = urljoin(source_url, url)
-                        if absolute_url not in seen:
-                            image_urls.append(absolute_url)
-                            seen.add(absolute_url)
-
-        # Method 2: Regex pattern matching for image URLs in HTML
-        # Pattern matches common image file extensions in URLs
-        image_url_pattern = re.compile(
-            r'https?://[^\s<>"\'{}|\\^`\[\]]+\.(jpg|jpeg|png|gif|webp|svg|bmp|ico)(?:\?[^\s<>"\'{}|\\^`\[\]]*)?',
-            re.IGNORECASE,
+        json_ld = _finalize_image_urls(
+            _images_from_json_ld(html_content), source_url, apply_icon_filter=False
         )
-        # Extract full URLs from matches
-        for match in image_url_pattern.finditer(html_content):
-            url = match.group(0)
-            absolute_url = urljoin(source_url, url)
-            if absolute_url not in seen:
-                image_urls.append(absolute_url)
-                seen.add(absolute_url)
+        if json_ld:
+            logger.info(
+                "Extracted recipe images from JSON-LD",
+                extra={"source_url": source_url, "valid_count": len(json_ld)},
+            )
+            return json_ld
 
-        # Also look for relative URLs with image extensions
-        relative_image_pattern = re.compile(
-            r'(?:src|href|data-src|data-lazy-src|data-image)=["\']([^"\']+\.(jpg|jpeg|png|gif|webp|svg|bmp|ico)(?:\?[^"\']*)?)["\']',
-            re.IGNORECASE,
+        meta = _finalize_image_urls(
+            _images_from_meta(html_content, source_url),
+            source_url,
+            apply_icon_filter=False,
         )
-        for match in relative_image_pattern.finditer(html_content):
-            url = match.group(1)
-            if not url.startswith(("http://", "https://", "//", "data:", "javascript:")):
-                absolute_url = urljoin(source_url, url)
-                if absolute_url not in seen:
-                    image_urls.append(absolute_url)
-                    seen.add(absolute_url)
+        if meta:
+            logger.info(
+                "Extracted recipe images from Open Graph/Twitter",
+                extra={"source_url": source_url, "valid_count": len(meta)},
+            )
+            return meta
 
-        # Validate, filter icons/navigation, and deduplicate
-        validated_urls = []
-        validated_seen = set()  # Separate set for final validation step
-        filtered_count = 0
-
-        for url in image_urls:
-            try:
-                # Validate URL format using Pydantic HttpUrl
-                HttpUrl(url)
-
-                # Filter out icons and navigation images
-                if _is_icon_or_navigation_image(url):
-                    filtered_count += 1
-                    logger.debug(
-                        "Filtered out icon/navigation image",
-                        extra={"url": url, "source_url": source_url},
-                    )
-                    continue
-
-                # Deduplicate (in case same URL appears multiple times after filtering)
-                if url not in validated_seen:
-                    validated_urls.append(url)
-                    validated_seen.add(url)
-            except (PydanticValidationError, ValueError) as e:
-                # Skip invalid URLs with logging
-                logger.debug(
-                    "Skipping invalid image URL",
-                    extra={"url": url, "error": str(e), "source_url": source_url},
-                )
-                continue
-
+        content_urls = _images_from_main_content(html_content, source_url)
+        page_urls = _images_from_img_tags(html_content, source_url)
+        fallback = _finalize_image_urls(
+            content_urls + page_urls, source_url, apply_icon_filter=True
+        )
         logger.info(
-            "Extracted image URLs from HTML",
+            "Extracted recipe images from page content",
             extra={
                 "source_url": source_url,
-                "total_found": len(image_urls),
-                "filtered_icons": filtered_count,
-                "valid_count": len(validated_urls),
+                "content_count": len(content_urls),
+                "page_count": len(page_urls),
+                "valid_count": len(fallback),
             },
         )
-        return validated_urls
+        return fallback
 
     except Exception as e:
         logger.warning(

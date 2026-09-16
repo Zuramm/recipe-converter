@@ -84,6 +84,53 @@ class TestConvertRecipe:
             result = convert_recipe(request)
             assert isinstance(result, ConversionResponse)
 
+    @patch("src.services.converter.BedrockClient")
+    @patch("src.services.converter.extract_recipe_content")
+    def test_uses_extracted_images_not_model_urls(self, mock_extract, mock_claude_class):
+        """Recipe images come from the page, not the model's URL guesses."""
+        mock_extract.return_value = (
+            "Recipe text content here with enough characters to be valid",
+            ["https://cdn.example.com/finished-dish.jpg"],
+        )
+        mock_client = Mock()
+        mock_client.convert_recipe.return_value = json.dumps(
+            {
+                "name": "Test Recipe",
+                "description": "A test recipe",
+                "preparationDuration": "PT10M",
+                "cookingDuration": "PT20M",
+                "sourceUrl": "https://example.com/recipe",
+                "ingredients": [],
+                "steps": [
+                    {
+                        "title": "Cook",
+                        "note": "until done",
+                        "ingredients": [],
+                        "utensils": [],
+                        "requires": [],
+                    }
+                ],
+                "images": ["https://ads.example.com/banner.jpg"],
+            }
+        )
+        mock_claude_class.return_value = mock_client
+        request = ConversionRequest(url="https://example.com/recipe", language="en")
+
+        with (
+            patch("src.services.converter.validate_json_schema") as mock_schema,
+            patch("src.services.converter.validate_indices") as mock_indices,
+            patch("src.services.converter.validate_tree_structure") as mock_tree,
+        ):
+            mock_schema.return_value = []
+            mock_indices.return_value = []
+            mock_tree.return_value = []
+            result = convert_recipe(request)
+
+        assert isinstance(result, ConversionResponse)
+        assert [str(url) for url in result.recipe.images or []] == [
+            "https://cdn.example.com/finished-dish.jpg"
+        ]
+
     @patch("src.services.converter.extract_recipe_content")
     def test_url_extraction_error(self, mock_extract):
         """Test URL extraction error handling."""

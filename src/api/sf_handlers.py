@@ -123,9 +123,6 @@ def extract_recipe(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         logger.error("URL extraction failed", extra={"url": url, "error": str(e)})
         raise
 
-    if len(image_urls) > 50:
-        image_urls = image_urls[:50]
-
     out = dict(event)
     out["recipeText"] = recipe_text
     out["imageUrls"] = image_urls
@@ -145,7 +142,6 @@ def prepare_bedrock_input(event: Dict[str, Any], context: Any) -> Dict[str, Any]
         recipe_text=event["recipeText"],
         url=event["url"],
         language=event["language"],
-        image_urls=event.get("imageUrls") or [],
         prompt_template=prompt_template,
     )
 
@@ -233,7 +229,11 @@ def validate_and_decide(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         out["attempt"] = attempt + 1
         return out
 
-    pp = postprocess_llm_recipe(recipe_data, source_url=event.get("url"))
+    pp = postprocess_llm_recipe(
+        recipe_data,
+        source_url=event.get("url"),
+        image_urls=event.get("imageUrls"),
+    )
     if not pp.ok:
         out["validationFeedback"] = format_validation_errors_for_llm(pp.errors)
         out["error"] = {

@@ -21,20 +21,16 @@ class TestExtractImageUrls:
         assert len(urls) == 1
 
     def test_extract_srcset_urls(self):
-        """Test extraction of URLs from srcset attribute."""
+        """Srcset should keep the largest candidate, not every density."""
         html = '<img srcset="image1.jpg 1x, image2.jpg 2x">'
         urls = extract_image_urls(html, "https://example.com/recipe")
-        assert "https://example.com/image1.jpg" in urls
-        assert "https://example.com/image2.jpg" in urls
-        assert len(urls) == 2
+        assert urls == ["https://example.com/image2.jpg"]
 
     def test_extract_srcset_with_width_descriptors(self):
-        """Test extraction of URLs from srcset with width descriptors."""
+        """Srcset with width descriptors should keep the widest URL."""
         html = '<img srcset="image1.jpg 200w, image2.jpg 400w">'
         urls = extract_image_urls(html, "https://example.com/recipe")
-        assert "https://example.com/image1.jpg" in urls
-        assert "https://example.com/image2.jpg" in urls
-        assert len(urls) == 2
+        assert urls == ["https://example.com/image2.jpg"]
 
     def test_extract_multiple_images(self):
         """Test extraction of multiple image URLs."""
@@ -88,13 +84,10 @@ class TestExtractImageUrls:
         assert len(urls) == 0
 
     def test_src_and_srcset_combined(self):
-        """Test extraction when both src and srcset are present."""
+        """When src and srcset are both present, keep the largest srcset URL."""
         html = '<img src="fallback.jpg" srcset="responsive1.jpg 1x, responsive2.jpg 2x">'
         urls = extract_image_urls(html, "https://example.com/recipe")
-        assert "https://example.com/fallback.jpg" in urls
-        assert "https://example.com/responsive1.jpg" in urls
-        assert "https://example.com/responsive2.jpg" in urls
-        assert len(urls) == 3
+        assert urls == ["https://example.com/responsive2.jpg"]
 
     def test_protocol_relative_urls(self):
         """Test handling of protocol-relative URLs (//example.com/image.jpg)."""
@@ -125,9 +118,7 @@ class TestExtractImageUrls:
         """Test parsing of srcset with various spacing."""
         html = '<img srcset="image1.jpg 1x,image2.jpg 2x, image3.jpg 3x">'
         urls = extract_image_urls(html, "https://example.com/recipe")
-        assert "https://example.com/image1.jpg" in urls
-        assert "https://example.com/image2.jpg" in urls
-        assert "https://example.com/image3.jpg" in urls
+        assert urls == ["https://example.com/image3.jpg"]
 
     def test_empty_src_attribute(self):
         """Test handling of empty src attribute."""
@@ -210,3 +201,76 @@ class TestExtractImageUrls:
         assert any("150x100" in url for url in urls)
         assert any("100x100" in url for url in urls)
         assert any("500x500" in url for url in urls)
+
+    def test_json_ld_recipe_image_preferred_over_page_ads(self):
+        html = """
+        <html><head>
+        <script type="application/ld+json">
+        {"@type":"Recipe","image":"https://cdn.example.com/finished-dish.jpg"}
+        </script>
+        </head><body>
+        <img src="https://cdn.example.com/newsletter-ad.jpg">
+        <img src="https://cdn.example.com/other-recipe.jpg">
+        </body></html>
+        """
+        urls = extract_image_urls(html, "https://example.com/recipe")
+        assert urls == ["https://cdn.example.com/finished-dish.jpg"]
+
+    def test_json_ld_imageobject_id_is_resolved(self):
+        html = """
+        <script type="application/ld+json">
+        {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "Recipe",
+              "image": {"@id": "https://example.com/recipe#primaryimage"}
+            },
+            {
+              "@type": "ImageObject",
+              "@id": "https://example.com/recipe#primaryimage",
+              "url": "https://cdn.example.com/crop-960x540/dish.jpg"
+            }
+          ]
+        }
+        </script>
+        <img src="https://cdn.example.com/teaser-other-recipe.jpg">
+        """
+        urls = extract_image_urls(html, "https://example.com/recipe")
+        assert urls == ["https://cdn.example.com/crop-960x540/dish.jpg"]
+
+    def test_og_image_used_when_json_ld_has_no_image(self):
+        html = """
+        <html><head>
+        <meta property="og:image" content="https://cdn.example.com/og-dish.jpg">
+        </head><body>
+        <img src="https://cdn.example.com/sidebar-widget.jpg">
+        </body></html>
+        """
+        urls = extract_image_urls(html, "https://example.com/recipe")
+        assert urls == ["https://cdn.example.com/og-dish.jpg"]
+
+    def test_json_ld_aspect_ratio_variants_are_deduped(self):
+        html = """
+        <script type="application/ld+json">
+        {
+          "@type": "Recipe",
+          "image": [
+            "https://cdn.example.com/dish.jpg?aspect_ratio=16:9&quality=90",
+            "https://cdn.example.com/dish.jpg?aspect_ratio=4:3&quality=90",
+            "https://cdn.example.com/dish.jpg?aspect_ratio=1:1&quality=90"
+          ]
+        }
+        </script>
+        """
+        urls = extract_image_urls(html, "https://example.com/recipe")
+        assert urls == ["https://cdn.example.com/dish.jpg?aspect_ratio=16:9&quality=90"]
+
+    def test_svg_and_width_placeholders_filtered(self):
+        html = """
+        <img src="https://example.com/pix/cookies.webp">
+        <img src="https://example.com/logo.svg">
+        <img src="https://example.com/articles/photo_{width}x.jpg">
+        """
+        urls = extract_image_urls(html, "https://example.com/recipe")
+        assert urls == ["https://example.com/pix/cookies.webp"]

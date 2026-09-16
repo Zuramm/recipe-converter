@@ -262,12 +262,18 @@ def reject(message: str, details: Optional[dict] = None) -> PostprocessResult:
     )
 
 
-def postprocess_llm_recipe(raw: Any, *, source_url: Optional[str] = None) -> PostprocessResult:
+def postprocess_llm_recipe(
+    raw: Any,
+    *,
+    source_url: Optional[str] = None,
+    image_urls: Optional[List[str]] = None,
+) -> PostprocessResult:
     """Turn LLM recipe JSON into the app recipe object.
 
     Fills missing fields and remaps string step ids in ``requires`` to
-    0-based indexes. Return ``reject(...)`` to fail the attempt before
-    validation and rendering.
+    0-based indexes. When ``image_urls`` is provided (including an empty
+    list), it replaces any ``images`` the model returned. Return
+    ``reject(...)`` to fail the attempt before validation and rendering.
     """
     if not isinstance(raw, dict):
         return reject(
@@ -287,5 +293,9 @@ def postprocess_llm_recipe(raw: Any, *, source_url: Optional[str] = None) -> Pos
         fill_recipe_defaults(data, str(url))
     except Exception as exc:
         return reject(f"{type(exc).__name__}: {exc}")
+
+    if image_urls is not None:
+        # Structured extraction is more reliable than LLM URL guessing.
+        data["images"] = [u for u in image_urls if _http_url_or_none(u)]
 
     return PostprocessResult(recipe=data, errors=[])

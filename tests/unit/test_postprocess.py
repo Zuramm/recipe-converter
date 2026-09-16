@@ -149,3 +149,31 @@ def test_postprocess_replaces_invalid_source_url():
     assert result.ok
     assert result.recipe is not None
     assert result.recipe["sourceUrl"] == "https://example.com/soup"
+
+
+def test_postprocess_uses_extracted_images_instead_of_model_guess():
+    result = postprocess_llm_recipe(
+        {
+            "name": "Soup",
+            "images": ["https://ads.example.com/banner.jpg"],
+        },
+        source_url="https://example.com/soup",
+        image_urls=["https://cdn.example.com/finished-dish.jpg"],
+    )
+    assert result.ok
+    assert result.recipe is not None
+    assert result.recipe["images"] == ["https://cdn.example.com/finished-dish.jpg"]
+
+
+def test_postprocess_clears_images_when_extraction_found_none():
+    result = postprocess_llm_recipe(
+        {
+            "name": "Soup",
+            "images": ["https://ads.example.com/banner.jpg"],
+        },
+        source_url="https://example.com/soup",
+        image_urls=[],
+    )
+    assert result.ok
+    assert result.recipe is not None
+    assert result.recipe["images"] == []
