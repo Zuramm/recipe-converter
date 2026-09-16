@@ -19,7 +19,7 @@ You are tasked with converting cooking recipes from natural language into a stru
 
 <instructions>
 1. Extract the recipe title, prep time, cook time, ingredients, and step-by-step instructions.
-2. Convert all measurements to metric (grams, milliliters) if they are in imperial.
+2. Translate everything into the target language
 3. Breakdown instructions into single action steps
 4. Map out step dependencies ensuring a tree
 5. Write the output as in an output xml tag
@@ -60,8 +60,8 @@ Right:
   Season   [salt, nutmeg] amount null   requires: [mix]
 To-taste items belong in ingredients with amount null, not in the note.
 
-Use note only information is added, that is not already implied by the title ingredients, utensils, and requirements.
-All information will be displayed like this and should resemble an instruction: "{title} {note} {...ingredients} using {utensils}".
+Use note only information is added, that is not already implied by the title ingredients, utensils, and requirements. 
+All information will be displayed like this and should resemble an instruction: "{title} {note} {...ingredients} using {utensils}". 
 Good example:
   title: Mix
   note: until smooth

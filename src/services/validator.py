@@ -268,9 +268,9 @@ def validate_tree_structure(recipe_data: dict) -> List[ValidationError]:
                 type="MULTIPLE_ROOTS",
                 message=(
                     f"Multiple final steps found: {', '.join(final_ids)}. "
-                    "These steps are not required by any later step, so they "
-                    "never join into one dish. Exactly one step must be the "
-                    "finished dish (a step that no other step lists in requires)."
+                    "The recipe does not form a tree structure, but multiple "
+                    f"trees. To fix this add all except one of {', '.join(final_ids)} "
+                    "to whatever step they are required by."
                 ),
                 details={"root_indices": final_indices, "root_ids": final_ids},
             )
