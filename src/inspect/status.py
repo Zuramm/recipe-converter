@@ -46,6 +46,10 @@ def conversion_outcome(
         return "timed out"
     if sf == "ABORTED":
         return "aborted"
+    # A failed execution can leave the job row on "processing" when CompleteJob
+    # raises before writing a terminal status. That row must not look in progress.
+    if sf == "FAILED":
+        return "failed"
     if job_status == "completed":
         return "ok"
     if job_status == "failed":
@@ -55,7 +59,5 @@ def conversion_outcome(
     if execution_output_status == "completed":
         return "ok"
     if execution_output_status == "failed":
-        return "failed"
-    if sf == "FAILED":
         return "failed"
     return "unknown"

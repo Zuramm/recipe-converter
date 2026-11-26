@@ -104,7 +104,14 @@
     "CompleteJob": {
       "Type": "Task",
       "Resource": "${CompleteJobFunctionArn}",
-      "End": true
+      "End": true,
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "FailJob"
+        }
+      ]
     },
     "FailJob": {
       "Type": "Task",

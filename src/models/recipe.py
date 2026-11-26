@@ -1,7 +1,8 @@
 """Pydantic models for Recipe, Step, and Ingredient entities."""
 
-from typing import List, Optional, Literal
-from pydantic import BaseModel, Field, HttpUrl
+from typing import Any, List, Optional, Literal
+
+from pydantic import BaseModel, Field, HttpUrl, SerializerFunctionWrapHandler, model_serializer
 
 
 class IngredientAmount(BaseModel):
@@ -65,3 +66,17 @@ class Recipe(BaseModel):
         default_factory=list,
         description="Array of image URLs relevant to the recipe",
     )
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, serializer: SerializerFunctionWrapHandler) -> Any:
+        """Omit unset optional fields.
+
+        ``sourceUrl`` and ``sourceName`` are optional strings in the JSON schema.
+        A missing source (text conversions) is ``None`` on the model, and including
+        those keys as JSON ``null`` fails schema validation when the job is saved.
+        Nested nulls, such as an ingredient amount of "to taste", stay.
+        """
+        data = serializer(self)
+        if not isinstance(data, dict):
+            return data
+        return {key: value for key, value in data.items() if value is not None}

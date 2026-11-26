@@ -37,6 +37,11 @@ def test_outcome_raw_sfn_for_running_timeout_abort():
     assert conversion_outcome("FAILED") == "failed"
 
 
+def test_outcome_failed_execution_beats_stuck_processing_job():
+    assert conversion_outcome("FAILED", job_status="processing") == "failed"
+    assert conversion_outcome("FAILED", job_status="pending") == "failed"
+
+
 def test_resolve_config_derives_arn_and_bucket():
     config = resolve_config(
         environ={"AWS_REGION": "eu-central-1", "STAGE": "dev"},
