@@ -197,6 +197,73 @@ class TestConvertEndpoint:
         assert body["error"]["code"] in ["INVALID_REQUEST", "INVALID_LANGUAGE"]
         assert "X-Request-ID" in response["headers"]
 
+    def test_missing_url_and_text(self):
+        event = create_lambda_event({"language": "en"})
+        response = convert(event, None)
+        assert response["statusCode"] == 400
+        body = json.loads(response["body"])
+        assert body["error"]["code"] == "INVALID_REQUEST"
+
+    def test_url_and_text_rejected(self):
+        event = create_lambda_event(
+            {
+                "url": "https://example.com/recipe",
+                "text": "Boil pasta until al dente.",
+                "language": "en",
+            }
+        )
+        response = convert(event, None)
+        assert response["statusCode"] == 400
+        body = json.loads(response["body"])
+        assert body["error"]["code"] == "INVALID_REQUEST"
+
+    @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
+    @patch("src.api.handler._start_conversion_execution")
+    @patch("src.services.job_service.get_dynamodb_client")
+    @patch("src.services.job_service.find_duplicate_job")
+    @patch("src.services.job_service.create_job")
+    def test_successful_job_submission_with_text(
+        self, mock_create_job, mock_find_duplicate, mock_dynamodb, mock_invoke
+    ):
+        from datetime import datetime, timezone
+
+        mock_find_duplicate.return_value = None
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(
+            text="Boil pasta until al dente in salted water.", language="en"
+        )
+        mock_job = ConversionJob(
+            jobId="550e8400-e29b-41d4-a716-446655440000",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            userId=TEST_USER_ID,
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+        mock_create_job.return_value = mock_job
+
+        event = create_lambda_event(
+            {
+                "text": "Boil pasta until al dente in salted water.",
+                "language": "en",
+            }
+        )
+        response = convert(event, None)
+
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+        assert body["jobId"] == "550e8400-e29b-41d4-a716-446655440000"
+        assert body["status"] == "pending"
+        mock_create_job.assert_called_once()
+        submitted = mock_create_job.call_args[0][0]
+        assert submitted.text == "Boil pasta until al dente in salted water."
+        assert submitted.url is None
+        mock_invoke.assert_called_once_with("550e8400-e29b-41d4-a716-446655440000")
+
     @patch.dict(os.environ, {"JOBS_TABLE_NAME": "test-jobs-table"})
     @patch("src.api.handler._start_conversion_execution")
     @patch("src.services.job_service.get_dynamodb_client")

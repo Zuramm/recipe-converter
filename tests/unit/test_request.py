@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from src.models.request import ConversionRequest
+from src.models.request import MAX_RECIPE_TEXT_LENGTH, ConversionRequest
 
 
 class TestConversionRequestModel:
@@ -96,3 +96,39 @@ class TestConversionRequestModel:
 
         with pytest.raises(ValidationError):
             ConversionRequest(url="https://example.com/recipe", language="en", model="haiku_sonet")
+
+    def test_text_only_request_is_valid(self):
+        request = ConversionRequest(text="Boil pasta until al dente.", language="en")
+        assert request.url is None
+        assert request.text == "Boil pasta until al dente."
+        assert request.identity_value().startswith("text:")
+        assert request.source_url_str() == ""
+
+    def test_text_is_stripped(self):
+        request = ConversionRequest(text="  Boil pasta until al dente.  ", language="en")
+        assert request.text == "Boil pasta until al dente."
+
+    def test_same_text_shares_identity(self):
+        a = ConversionRequest(text="Boil pasta until al dente.", language="en")
+        b = ConversionRequest(text="Boil pasta until al dente.", language="en")
+        c = ConversionRequest(text="Fry onions until golden.", language="en")
+        assert a.identity_value() == b.identity_value()
+        assert a.identity_value() != c.identity_value()
+
+    def test_url_or_text_required(self):
+        with pytest.raises(ValidationError):
+            ConversionRequest(language="en")
+        with pytest.raises(ValidationError):
+            ConversionRequest(text="   ", language="en")
+
+    def test_url_and_text_rejected(self):
+        with pytest.raises(ValidationError):
+            ConversionRequest(
+                url="https://example.com/recipe",
+                text="Boil pasta until al dente.",
+                language="en",
+            )
+
+    def test_text_too_long_rejected(self):
+        with pytest.raises(ValidationError):
+            ConversionRequest(text="x" * (MAX_RECIPE_TEXT_LENGTH + 1), language="en")

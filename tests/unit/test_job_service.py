@@ -71,6 +71,34 @@ class TestJobDynamoDBConversion:
         assert job.request.language == "en"
         assert job.userId is None
 
+    def test_text_job_roundtrip(self):
+        now = datetime.now(timezone.utc)
+        request = ConversionRequest(text="Boil pasta until al dente.", language="de", model="haiku")
+        job = ConversionJob(
+            jobId="text-job-id",
+            status=JobStatus.PENDING,
+            createdAt=now,
+            updatedAt=now,
+            completedAt=None,
+            request=request,
+            result=None,
+            error=None,
+            userId="user-1",
+            ttl=int(now.timestamp() + 24 * 60 * 60),
+        )
+
+        item = _job_to_dynamodb_item(job)
+        assert "url" not in item["request"]["M"]
+        assert item["request"]["M"]["text"]["S"] == "Boil pasta until al dente."
+        assert item["url"]["S"] == request.identity_value()
+        assert item["id-language"]["S"] == f"{request.identity_value()}#de"
+
+        restored = _dynamodb_item_to_job(item)
+        assert restored.request.url is None
+        assert restored.request.text == "Boil pasta until al dente."
+        assert restored.request.language == "de"
+        assert restored.request.model == "haiku"
+
     def test_job_to_dynamodb_item_includes_user_id(self):
         now = datetime.now(timezone.utc)
         request = ConversionRequest(url="https://example.com/recipe", language="en")

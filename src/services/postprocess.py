@@ -211,13 +211,15 @@ def fill_recipe_defaults(recipe_data: dict, source_url: str) -> None:
     _fill_if_absent(recipe_data, "description", "")
     _fill_if_absent(recipe_data, "preparationDuration", "")
     _fill_if_absent(recipe_data, "cookingDuration", "")
-    # Empty or invalid sourceUrl fails Pydantic HttpUrl. Do not send that back
-    # to the model; use the conversion request URL when it is usable.
-    recipe_data["sourceUrl"] = (
-        _http_url_or_none(source_url)
-        or _http_url_or_none(recipe_data.get("sourceUrl"))
-        or source_url
+    # Empty or invalid sourceUrl fails Pydantic HttpUrl. Prefer the conversion
+    # request URL; otherwise keep a valid model URL; otherwise omit the field.
+    resolved_source_url = _http_url_or_none(source_url) or _http_url_or_none(
+        recipe_data.get("sourceUrl")
     )
+    if resolved_source_url:
+        recipe_data["sourceUrl"] = resolved_source_url
+    else:
+        recipe_data.pop("sourceUrl", None)
     _fill_if_absent(recipe_data, "steps", [])
     _fill_if_absent(recipe_data, "ingredients", [])
     _fill_if_absent(recipe_data, "images", [])

@@ -51,7 +51,9 @@ class Recipe(BaseModel):
         description="Total cooking time including preparation in ISO 8601 duration format",
     )
     sourceName: Optional[str] = Field(None, description="Name of the source (if available)")
-    sourceUrl: HttpUrl = Field(..., description="The provided source URL for the recipe")
+    sourceUrl: Optional[HttpUrl] = Field(
+        None, description="The provided source URL for the recipe, if any"
+    )
     ingredients: List[Ingredient] = Field(
         ...,
         description="Consolidated list of all unique ingredients used in the recipe",

@@ -33,6 +33,27 @@ def test_check_and_mark_processing(mock_get, mock_update):
     mock_update.assert_called()
 
 
+@patch("src.api.sf_handlers.update_job_status")
+@patch("src.api.sf_handlers.get_job")
+def test_check_and_mark_processing_posted_text(mock_get, mock_update):
+    now = datetime.now(timezone.utc)
+    mock_get.return_value = ConversionJob(
+        jobId="11111111-1111-1111-1111-111111111111",
+        status=JobStatus.PENDING,
+        createdAt=now,
+        updatedAt=now,
+        request=ConversionRequest(text="Boil pasta until al dente.", language="en", model="haiku"),
+        ttl=int(now.timestamp()) + 3600,
+    )
+    out = sf_handlers.check_and_mark_processing(
+        {"jobId": "11111111-1111-1111-1111-111111111111"}, None
+    )
+    assert out["url"] == ""
+    assert out["recipeText"] == "Boil pasta until al dente."
+    assert out["imageUrls"] == []
+    mock_update.assert_called()
+
+
 @patch("src.api.sf_handlers.extract_recipe_content")
 def test_extract_recipe(mock_extract):
     mock_extract.return_value = ("Boil water.", ["https://example.com/i.jpg"])
@@ -48,6 +69,23 @@ def test_extract_recipe(mock_extract):
     )
     assert out["recipeText"] == "Boil water."
     assert out["imageUrls"] == ["https://example.com/i.jpg"]
+
+
+@patch("src.api.sf_handlers.extract_recipe_content")
+def test_extract_recipe_skips_fetch_when_text_posted(mock_extract):
+    event = {
+        "jobId": "j1",
+        "url": "",
+        "language": "en",
+        "model": "haiku",
+        "attempt": 1,
+        "recipeText": "Boil pasta until al dente.",
+        "imageUrls": [],
+    }
+    out = sf_handlers.extract_recipe(event, None)
+    mock_extract.assert_not_called()
+    assert out["recipeText"] == "Boil pasta until al dente."
+    assert out["imageUrls"] == []
 
 
 @patch("src.api.sf_handlers._put_json")

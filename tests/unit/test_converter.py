@@ -90,6 +90,47 @@ class TestConvertRecipe:
 
     @patch("src.services.converter.BedrockClient")
     @patch("src.services.converter.extract_recipe_content")
+    def test_posted_text_skips_url_extraction(self, mock_extract, mock_claude_class):
+        mock_client = Mock()
+        mock_client.convert_recipe.return_value = json.dumps(
+            {
+                "name": "Pasta",
+                "description": "Boiled pasta",
+                "preparationDuration": "PT5M",
+                "cookingDuration": "PT10M",
+                "ingredients": [],
+                "steps": [
+                    {
+                        "title": "Boil",
+                        "note": "until al dente",
+                        "ingredients": [],
+                        "utensils": [],
+                        "requires": [],
+                    }
+                ],
+            }
+        )
+        mock_claude_class.return_value = mock_client
+        request = ConversionRequest(
+            text="Boil pasta until al dente in salted water.", language="en"
+        )
+
+        with (
+            patch("src.services.converter.validate_json_schema") as mock_schema,
+            patch("src.services.converter.validate_indices") as mock_indices,
+            patch("src.services.converter.validate_tree_structure") as mock_tree,
+        ):
+            mock_schema.return_value = []
+            mock_indices.return_value = []
+            mock_tree.return_value = []
+            result = convert_recipe(request)
+
+        mock_extract.assert_not_called()
+        assert isinstance(result, ConversionResponse)
+        assert result.recipe.sourceUrl is None
+
+    @patch("src.services.converter.BedrockClient")
+    @patch("src.services.converter.extract_recipe_content")
     def test_uses_extracted_images_not_model_urls(self, mock_extract, mock_claude_class):
         """Recipe images come from the page, not the model's URL guesses."""
         mock_extract.return_value = (
@@ -298,6 +339,36 @@ def test_fill_recipe_defaults_does_not_overwrite():
     fill_recipe_defaults(data, "https://example.com/recipe")
     assert data["sourceUrl"] == "https://example.com/recipe"
     assert data["ingredients"][0]["name"] == "salt"
+
+
+def test_fill_recipe_defaults_omits_source_url_without_request_url():
+    from src.services.postprocess import fill_recipe_defaults
+
+    data = {
+        "name": "Soup",
+        "description": "x",
+        "preparationDuration": "PT1M",
+        "cookingDuration": "PT2M",
+        "sourceUrl": "not-a-url",
+        "steps": [],
+    }
+    fill_recipe_defaults(data, "")
+    assert "sourceUrl" not in data
+
+
+def test_fill_recipe_defaults_keeps_model_url_when_request_has_none():
+    from src.services.postprocess import fill_recipe_defaults
+
+    data = {
+        "name": "Soup",
+        "description": "x",
+        "preparationDuration": "PT1M",
+        "cookingDuration": "PT2M",
+        "sourceUrl": "https://kept.example/r",
+        "steps": [],
+    }
+    fill_recipe_defaults(data, "")
+    assert data["sourceUrl"] == "https://kept.example/r"
 
 
 def test_remap_string_step_ids_in_requires():

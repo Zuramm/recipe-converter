@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from botocore.exceptions import ClientError
 
-from src.inspect.aws import InspectStore
+from src.inspect.aws import InspectStore, job_summary_from_item
 from src.inspect.models import InspectConfig
 
 JOB_ID = "11111111-1111-1111-1111-111111111111"
@@ -34,6 +34,19 @@ def _job_item(status: str, url: str = "https://example.com/r", recipe=None, erro
     if error is not None:
         item["error"] = {"M": {"message": {"S": error}}}
     return item
+
+
+def test_job_summary_ignores_text_identity_url():
+    item = {
+        "jobId": {"S": JOB_ID},
+        "status": {"S": "pending"},
+        "url": {"S": "text:abcd"},
+        "request": {"M": {"text": {"S": "Boil pasta."}, "language": {"S": "en"}}},
+    }
+    summary = job_summary_from_item(item)
+    assert summary is not None
+    assert summary.url is None
+    assert summary.job_id == JOB_ID
 
 
 def _sfn_execution(status="SUCCEEDED"):

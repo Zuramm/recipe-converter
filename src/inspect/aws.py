@@ -271,7 +271,11 @@ def job_summary_from_item(item: Dict[str, Any]) -> Optional[JobSummary]:
     if not job_id or not status:
         return None
     request = (item.get("request") or {}).get("M") or {}
-    url = (request.get("url") or {}).get("S") or (item.get("url") or {}).get("S")
+    url = (request.get("url") or {}).get("S")
+    if not url:
+        candidate = (item.get("url") or {}).get("S")
+        if candidate and candidate.startswith(("http://", "https://")):
+            url = candidate
     recipe = None
     result = (item.get("result") or {}).get("M") or {}
     recipe_json = (result.get("recipe") or {}).get("S")

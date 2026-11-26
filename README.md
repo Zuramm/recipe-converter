@@ -1,6 +1,6 @@
 # Recipe Converter API
 
-A serverless Python API (AWS SAM) that converts recipe URLs into structured JSON using **Amazon Bedrock** (Claude via EU inference profiles), orchestrated with **Step Functions**. Clients get status over **WebSocket** and fetch the full result with `GET /status/{jobId}`.
+A serverless Python API (AWS SAM) that converts recipe URLs or pasted recipe text into structured JSON using **Amazon Bedrock** (Claude via EU inference profiles), orchestrated with **Step Functions**. Clients get status over **WebSocket** and fetch the full result with `GET /status/{jobId}`.
 
 ## Setup
 
@@ -58,6 +58,12 @@ curl -X POST "$BASE/convert" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $AUTH" \
   -d '{"url":"https://example.com/recipe","language":"en","model":"haiku"}'
+
+# Or post recipe text directly (skips URL fetching):
+curl -X POST "$BASE/convert" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $AUTH" \
+  -d '{"text":"Boil 200g pasta in salted water until al dente. Drain and serve.","language":"en","model":"haiku"}'
 ```
 
 1. `POST /convert` with `Authorization: Bearer <idToken>` → `{ jobId, status, websocketUrl }`
@@ -91,6 +97,18 @@ curl -X POST http://localhost:3000/convert \
   }'
 ```
 
+Post recipe text instead of a URL:
+
+```bash
+curl -X POST http://localhost:3000/convert \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Boil 200g pasta in salted water until al dente. Drain and serve.",
+    "language": "en",
+    "model": "haiku"
+  }'
+```
+
 **Test with Python requests:**
 
 ```python
@@ -106,15 +124,14 @@ response = requests.post(
     }
 )
 
-# With model selection
+# With pasted recipe text
 response = requests.post(
     "http://localhost:3000/convert",
     json={
-        "url": "https://example.com/recipe",
-        "id": "recipe-123",
+        "text": "Boil 200g pasta in salted water until al dente. Drain and serve.",
         "language": "en",
-        "model": "haiku"  # or "sonet", "nova-lite", "nova-pro", "opus"
-    }
+        "model": "haiku",
+    },
 )
 print(response.json())
 ```
@@ -812,14 +829,23 @@ Use `id` as the `model` field on convert requests. `comparableTo` groups models 
 
 ### POST /convert
 
-Submit a recipe conversion request. Returns a job ID immediately and processes the conversion asynchronously.
+Submit a recipe conversion request. Returns a job ID immediately and processes the conversion asynchronously. Send either `url` or `text`, not both.
 
-**Request:**
+**Request (URL):**
 
 ```json
 {
     "url": "https://example.com/recipe",
-    "id": "recipe-123",
+    "language": "en",
+    "model": "haiku"
+}
+```
+
+**Request (pasted text):**
+
+```json
+{
+    "text": "Boil 200g pasta in salted water until al dente. Drain and serve.",
     "language": "en",
     "model": "haiku"
 }

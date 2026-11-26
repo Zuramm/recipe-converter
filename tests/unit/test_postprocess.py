@@ -151,6 +151,16 @@ def test_postprocess_replaces_invalid_source_url():
     assert result.recipe["sourceUrl"] == "https://example.com/soup"
 
 
+def test_postprocess_omits_source_url_for_text_only():
+    result = postprocess_llm_recipe(
+        {"name": "Soup", "sourceUrl": "not-a-url"},
+        source_url=None,
+    )
+    assert result.ok
+    assert result.recipe is not None
+    assert "sourceUrl" not in result.recipe
+
+
 def test_postprocess_uses_extracted_images_instead_of_model_guess():
     result = postprocess_llm_recipe(
         {

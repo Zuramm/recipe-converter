@@ -109,20 +109,32 @@ def check_and_mark_processing(event: Dict[str, Any], context: Any) -> Dict[str, 
         raise ValueError("Job timed out before processing")
 
     update_job_status(job_id=job_id, status=JobStatus.PROCESSING)
-    return {
+    out = {
         "jobId": job_id,
-        "url": str(job.request.url),
+        "url": job.request.source_url_str(),
         "language": job.request.language,
         "model": job.request.model,
         "attempt": 1,
         "conversationHistory": [],
         "validationFeedback": None,
     }
+    if job.request.text is not None:
+        out["recipeText"] = job.request.text
+        out["imageUrls"] = []
+    return out
 
 
 def extract_recipe(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
-    """Fetch and extract recipe text/images from the source URL."""
-    url = event["url"]
+    """Fetch recipe text/images from the source URL, or keep posted text."""
+    if event.get("recipeText"):
+        out = dict(event)
+        out.setdefault("imageUrls", [])
+        return out
+
+    url = event.get("url") or ""
+    if not url:
+        raise ValueError("Recipe URL or text is required")
+
     try:
         result = extract_recipe_content(url, extract_images=True)
         if isinstance(result, tuple):
@@ -151,7 +163,7 @@ def prepare_bedrock_input(event: Dict[str, Any], context: Any) -> Dict[str, Any]
     prompt_template, system_prompt = resolve_prompt_defaults(None, None)
     prompt = build_conversion_prompt(
         recipe_text=event["recipeText"],
-        url=event["url"],
+        url=event.get("url") or "",
         language=event["language"],
         prompt_template=prompt_template,
     )
@@ -197,7 +209,7 @@ def validate_and_decide(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
 
     out = {
         "jobId": event["jobId"],
-        "url": event["url"],
+        "url": event.get("url") or "",
         "language": event["language"],
         "model": event.get("model") or "sonet",
         "recipeText": event["recipeText"],
@@ -234,7 +246,7 @@ def validate_and_decide(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
 
     pp = postprocess_llm_recipe(
         recipe_data,
-        source_url=event.get("url"),
+        source_url=event.get("url") or None,
         image_urls=event.get("imageUrls"),
     )
     if not pp.ok:

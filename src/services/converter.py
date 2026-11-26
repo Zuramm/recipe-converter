@@ -33,6 +33,11 @@ logger = get_logger(__name__)
 MAX_CONVERSION_ATTEMPTS = 4  # Initial attempt + 3 retries (per FR-008)
 
 
+def _source_url(request: ConversionRequest) -> str:
+    """Request URL string, or empty when converting posted text."""
+    return request.source_url_str()
+
+
 @dataclass
 class ConversionAttemptTrace:
     """One LLM attempt captured for eval collection."""
@@ -124,6 +129,7 @@ def convert_recipe_traced(
     Same conversion loop as convert_recipe, plus an eval trace.
 
     If recipe_text is provided, URL extraction is skipped.
+    If the request includes text (and recipe_text is omitted), that text is used instead of fetching the URL.
     If prompt_template is provided, it replaces the production conversion prompt.
     If system_prompt is provided, it is sent as the Claude system message.
     """
@@ -137,7 +143,8 @@ def convert_recipe_traced(
     logger.info(
         "Starting recipe conversion",
         extra={
-            "url": str(request.url),
+            "url": _source_url(request) or None,
+            "has_text": request.text is not None,
             "language": request.language,
         },
     )
@@ -146,6 +153,9 @@ def convert_recipe_traced(
     language_error = validate_language(request.language)
     if language_error:
         return done(language_error)
+
+    if recipe_text is None and request.text is not None:
+        recipe_text = request.text
 
     provided_text = recipe_text is not None
     if provided_text:
@@ -162,7 +172,7 @@ def convert_recipe_traced(
             extraction_result = None
         else:
             logger.info("Extracting recipe content and images from URL")
-            extraction_result = extract_recipe_content(str(request.url), extract_images=True)
+            extraction_result = extract_recipe_content(_source_url(request), extract_images=True)
 
         # Handle return type: can be str or tuple[str, List[str]]
         if not provided_text:
@@ -194,25 +204,25 @@ def convert_recipe_traced(
     except URLExtractionError as e:
         logger.error("URL extraction failed", extra={"error": str(e)})
         trace.extraction_error = str(e)
-        return done(create_url_extraction_error(str(request.url), str(e)))
+        return done(create_url_extraction_error(_source_url(request), str(e)))
     except Exception as e:
         # Handle image extraction failures gracefully (per FR-009)
         if provided_text:
             raise
         logger.warning(
             "Image extraction failed, continuing without images",
-            extra={"url": str(request.url), "error": str(e)},
+            extra={"url": _source_url(request), "error": str(e)},
         )
         # Try to extract just text content without images
         try:
-            recipe_text = extract_recipe_content(str(request.url), extract_images=False)
+            recipe_text = extract_recipe_content(_source_url(request), extract_images=False)
             image_urls = []
             trace.extracted_text = recipe_text
             trace.image_urls = []
         except URLExtractionError as url_error:
             logger.error("URL extraction failed", extra={"error": str(url_error)})
             trace.extraction_error = str(url_error)
-            return done(create_url_extraction_error(str(request.url), str(url_error)))
+            return done(create_url_extraction_error(_source_url(request), str(url_error)))
 
     # Retry loop: up to 3 retries, 4 total attempts (per FR-008)
     bedrock_client = BedrockClient()
@@ -265,7 +275,7 @@ def convert_recipe_traced(
             if attempt == 1:
                 json_response = bedrock_client.convert_recipe(
                     recipe_text=recipe_text,
-                    url=str(request.url),
+                    url=_source_url(request),
                     language=request.language,
                     model=request.model,
                     prompt_template=prompt_template,
@@ -283,7 +293,7 @@ def convert_recipe_traced(
                 validation_feedback = format_validation_errors_for_llm(last_validation_errors)
                 json_response = bedrock_client.convert_recipe_with_feedback(
                     recipe_text=recipe_text,
-                    url=str(request.url),
+                    url=_source_url(request),
                     language=request.language,
                     model=request.model,
                     conversation_history=conversation_history,
@@ -337,7 +347,7 @@ def convert_recipe_traced(
 
             processed = postprocess_llm_recipe(
                 recipe_data,
-                source_url=str(request.url),
+                source_url=_source_url(request) or None,
                 image_urls=image_urls,
             )
             if not processed.ok:
@@ -394,12 +404,14 @@ def convert_recipe_traced(
                         original_images = recipe_data["images"]
                         validated_images = []
                         seen = set()
-                        source_url = str(request.url)
+                        source_url = _source_url(request)
 
                         for img_url in original_images:
                             try:
                                 # Normalize relative URLs to absolute
                                 if not img_url.startswith(("http://", "https://")):
+                                    if not source_url:
+                                        continue
                                     img_url = urljoin(source_url, img_url)
 
                                 # Validate URL format

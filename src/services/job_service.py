@@ -20,6 +20,19 @@ from src.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
+def _request_to_dynamodb_map(request: ConversionRequest) -> dict:
+    """Serialize ConversionRequest fields present on the job."""
+    request_map = {
+        "language": {"S": request.language},
+        "model": {"S": request.model},
+    }
+    if request.url is not None:
+        request_map["url"] = {"S": str(request.url)}
+    if request.text is not None:
+        request_map["text"] = {"S": request.text}
+    return request_map
+
+
 def _job_to_dynamodb_item(job: ConversionJob) -> dict:
     """
     Convert ConversionJob Pydantic model to DynamoDB item format.
@@ -35,13 +48,7 @@ def _job_to_dynamodb_item(job: ConversionJob) -> dict:
         "status": {"S": job.status.value},
         "createdAt": {"S": job.createdAt.isoformat()},
         "updatedAt": {"S": job.updatedAt.isoformat()},
-        "request": {
-            "M": {
-                "url": {"S": str(job.request.url)},
-                "language": {"S": job.request.language},
-                "model": {"S": job.request.model},
-            }
-        },
+        "request": {"M": _request_to_dynamodb_map(job.request)},
         "ttl": {"N": str(job.ttl)},
     }
 
@@ -67,10 +74,9 @@ def _job_to_dynamodb_item(job: ConversionJob) -> dict:
     if job.userId:
         item["userId"] = {"S": job.userId}
 
-    # Add GSI attributes for duplicate detection
-    item["url"] = {"S": str(job.request.url)}
-    # Store id-language as url#language since we don't have a separate id field
-    item["id-language"] = {"S": f"{str(job.request.url)}#{job.request.language}"}
+    # Add GSI attributes for duplicate detection (URL, or text:{sha256} for posted text)
+    item["url"] = {"S": job.request.identity_value()}
+    item["id-language"] = {"S": f"{job.request.identity_value()}#{job.request.language}"}
 
     return item
 
@@ -108,7 +114,8 @@ def _dynamodb_item_to_job(item: dict) -> ConversionJob:
     # Model field may not exist in old records (backward compatibility)
     model = request_map.get("model", {}).get("S", "sonet")
     request = ConversionRequest(
-        url=request_map["url"]["S"],
+        url=request_map.get("url", {}).get("S"),
+        text=request_map.get("text", {}).get("S"),
         language=request_map["language"]["S"],
         model=model,
     )
@@ -394,10 +401,10 @@ def update_job_status(
 
 def find_duplicate_job(url: str, language: str, user_id: str) -> Optional[ConversionJob]:
     """
-    Find existing job by owner, URL, and language using GSI.
+    Find existing job by owner, source identity, and language using GSI.
 
     Args:
-        url: Recipe URL
+        url: Recipe URL, or `text:{sha256}` identity for posted text
         language: Language code
         user_id: Cognito user sub
 
@@ -485,7 +492,8 @@ def create_job_or_return_existing(request: ConversionRequest, user_id: str) -> C
     """
     Create a new job or return existing job if duplicate found.
 
-    Checks for existing jobs with same owner, URL, and language before creating.
+    Checks for existing jobs with the same owner, source (URL or posted text),
+    and language before creating.
 
     Args:
         request: Conversion request
@@ -495,7 +503,7 @@ def create_job_or_return_existing(request: ConversionRequest, user_id: str) -> C
         ConversionJob instance (newly created or existing)
     """
     existing_job = find_duplicate_job(
-        url=str(request.url), language=request.language, user_id=user_id
+        url=request.identity_value(), language=request.language, user_id=user_id
     )
 
     if existing_job:
@@ -503,7 +511,7 @@ def create_job_or_return_existing(request: ConversionRequest, user_id: str) -> C
             "Duplicate job found, returning existing job",
             extra={
                 "job_id": existing_job.jobId,
-                "url": str(request.url),
+                "url": request.identity_value(),
                 "language": request.language,
                 "user_id": user_id,
             },

@@ -168,6 +168,8 @@ def convert(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             extra={
                 "request_id": request_id,
                 "url": body.get("url"),
+                "has_text": bool(body.get("text")),
+                "text_length": len(body.get("text") or ""),
                 "language": body.get("language"),
                 "model": body.get("model", ModelSelection.get_default_model()),
             },
