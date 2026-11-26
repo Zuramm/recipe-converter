@@ -193,13 +193,24 @@ Prioritize the most relevant recipe images. Include relevant image URLs in the `
     return full_prompt + image_section
 
 
+def resolve_max_tokens(model: str, requested: int = DEFAULT_MAX_TOKENS) -> int:
+    """Clamp requested output tokens to the model's Bedrock limit."""
+    limit = ModelSelection.get_max_output_tokens(model)
+    if limit is None:
+        return requested
+    return min(requested, limit)
+
+
 def build_bedrock_request_body(
     messages: List[dict],
     system_prompt: Optional[str] = None,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     provider: str = "anthropic",
+    model: Optional[str] = None,
 ) -> dict:
     """Build InvokeModel JSON body for Anthropic Claude or Amazon Nova on Bedrock."""
+    if model:
+        max_tokens = resolve_max_tokens(model, max_tokens)
     if provider == "amazon":
         nova_messages = []
         for msg in messages:
@@ -357,7 +368,11 @@ class BedrockClient:
             )
             messages = [{"role": "user", "content": prompt}]
             body = build_bedrock_request_body(
-                messages, system_prompt, self.max_tokens, provider=provider
+                messages,
+                system_prompt,
+                resolve_max_tokens(model, self.max_tokens),
+                provider=provider,
+                model=model,
             )
             response_body = self._invoke(api_model, body)
             self._set_last_call_meta(response_body, api_model, prompt, system_prompt=system_prompt)
@@ -415,7 +430,11 @@ Please fix these issues and return a corrected recipe JSON following the same sc
                 messages.append({"role": "user", "content": feedback_message})
 
             body = build_bedrock_request_body(
-                messages, system_prompt, self.max_tokens, provider=provider
+                messages,
+                system_prompt,
+                resolve_max_tokens(model, self.max_tokens),
+                provider=provider,
+                model=model,
             )
             response_body = self._invoke(api_model, body)
             self._set_last_call_meta(response_body, api_model, prompt, system_prompt=system_prompt)

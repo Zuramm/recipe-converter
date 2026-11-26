@@ -34,6 +34,7 @@ from src.eval.store import (
 )
 from src.models.request import ConversionRequest
 from src.models.response import ConversionResponse, ErrorResponse
+from src.services.bedrock_client import resolve_max_tokens
 from src.services.converter import ConversionTrace, convert_recipe_traced
 from src.utils.model_selection import ModelSelection
 
@@ -198,7 +199,7 @@ def collect_run(
             system_prompt=system_prompt,
             prompt_file=prompt_file_used,
             temperature=1.0,
-            max_tokens=20000,
+            max_tokens=resolve_max_tokens(model),
             amount_relative_tolerance=config.amount_relative_tolerance,
             duration_relative_tolerance=config.duration_relative_tolerance,
             git_commit=current_git_commit(root),

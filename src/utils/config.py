@@ -49,6 +49,8 @@ class ModelOption:
     weight: float
     description: str
     is_default: bool = False
+    # Bedrock rejects maxTokens above this. None means the shared default is fine.
+    max_output_tokens: int | None = None
 
 
 # Haiku-class = fast/cheap; Sonnet-class = balanced; Opus-class = premium.
@@ -93,6 +95,8 @@ AVAILABLE_MODELS: tuple[ModelOption, ...] = (
         comparable_to="sonet",
         weight=2.0,
         description="Amazon's Sonnet-class model: stronger than Nova Lite.",
+        # Nova Pro (v1) rejects maxTokens outside 1..10240.
+        max_output_tokens=10240,
     ),
     ModelOption(
         id="opus",

@@ -138,7 +138,32 @@ def test_prepare_bedrock_input_nova_uses_messages_v1(mock_bucket, mock_s3, mock_
     )
     body = mock_put.call_args[0][2]
     assert body["schemaVersion"] == "messages-v1"
-    assert "inferenceConfig" in body
+    assert body["inferenceConfig"]["maxTokens"] == 20000
+
+
+@patch("src.api.sf_handlers._put_json")
+@patch("src.api.sf_handlers._s3_client")
+@patch("src.api.sf_handlers.get_payload_bucket_name")
+def test_prepare_bedrock_input_nova_pro_caps_max_tokens(mock_bucket, mock_s3, mock_put):
+    mock_bucket.return_value = "bucket"
+    mock_s3.return_value = MagicMock()
+    mock_put.return_value = "s3://bucket/in.json"
+    sf_handlers.prepare_bedrock_input(
+        {
+            "jobId": "j1",
+            "url": "https://example.com/r",
+            "language": "en",
+            "model": "nova-pro",
+            "attempt": 1,
+            "recipeText": "Boil pasta.",
+            "imageUrls": [],
+            "conversationHistory": [],
+            "validationFeedback": None,
+        },
+        None,
+    )
+    body = mock_put.call_args[0][2]
+    assert body["inferenceConfig"]["maxTokens"] == 10240
 
 
 @patch("src.api.sf_handlers.Recipe")

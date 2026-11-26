@@ -3,9 +3,11 @@
 import pytest
 
 from src.services.bedrock_client import (
+    DEFAULT_MAX_TOKENS,
     BedrockAPIError,
     build_bedrock_request_body,
     extract_bedrock_text,
+    resolve_max_tokens,
 )
 from src.utils.model_selection import ModelSelection
 
@@ -34,6 +36,37 @@ def test_nova_request_body():
     assert body["inferenceConfig"]["maxTokens"] == 100
     assert body["system"] == [{"text": "sys"}]
     assert body["messages"][0]["content"] == [{"text": "hello"}]
+
+
+def test_nova_pro_caps_max_tokens():
+    body = build_bedrock_request_body(
+        [{"role": "user", "content": "hello"}],
+        max_tokens=DEFAULT_MAX_TOKENS,
+        provider="amazon",
+        model="nova-pro",
+    )
+    assert body["inferenceConfig"]["maxTokens"] == 10240
+    assert resolve_max_tokens("nova-pro") == 10240
+
+
+def test_nova_lite_keeps_default_max_tokens():
+    body = build_bedrock_request_body(
+        [{"role": "user", "content": "hello"}],
+        max_tokens=DEFAULT_MAX_TOKENS,
+        provider="amazon",
+        model="nova-lite",
+    )
+    assert body["inferenceConfig"]["maxTokens"] == DEFAULT_MAX_TOKENS
+
+
+def test_explicit_max_tokens_below_nova_pro_cap_is_kept():
+    body = build_bedrock_request_body(
+        [{"role": "user", "content": "hello"}],
+        max_tokens=100,
+        provider="amazon",
+        model="nova-pro",
+    )
+    assert body["inferenceConfig"]["maxTokens"] == 100
 
 
 def test_extract_anthropic_text():

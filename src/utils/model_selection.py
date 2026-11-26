@@ -58,6 +58,11 @@ class ModelSelection:
         return get_model_option(user_model).provider
 
     @staticmethod
+    def get_max_output_tokens(user_model: str) -> int | None:
+        """Return the model's hard output-token cap, if Bedrock enforces one."""
+        return get_model_option(user_model).max_output_tokens
+
+    @staticmethod
     def list_model_ids() -> list[str]:
         """Return catalog model ids in display order."""
         return list_model_ids()

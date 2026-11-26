@@ -68,5 +68,8 @@ class TestModelSelection:
         by_id = {m["id"]: m for m in payload["models"]}
         assert by_id["nova-lite"]["comparableTo"] == "haiku"
         assert by_id["nova-pro"]["comparableTo"] == "sonet"
+        assert ModelSelection.get_max_output_tokens("nova-pro") == 10240
+        assert ModelSelection.get_max_output_tokens("nova-lite") is None
+        assert ModelSelection.get_max_output_tokens("sonet") is None
         assert by_id["opus"]["comparableTo"] == "opus"
         assert by_id["sonet"]["default"] is True

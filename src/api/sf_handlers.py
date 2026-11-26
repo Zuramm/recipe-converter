@@ -33,6 +33,7 @@ from src.services.bedrock_client import (
     build_conversion_prompt,
     extract_bedrock_text,
     normalize_messages_for_bedrock,
+    resolve_max_tokens,
     resolve_prompt_defaults,
 )
 from src.utils.config import get_payload_bucket_name
@@ -177,7 +178,11 @@ def prepare_bedrock_input(event: Dict[str, Any], context: Any) -> Dict[str, Any]
         messages.append({"role": "user", "content": _validation_feedback_message(str(feedback))})
 
     body = build_bedrock_request_body(
-        messages, system_prompt, provider=ModelSelection.get_provider(model)
+        messages,
+        system_prompt,
+        max_tokens=resolve_max_tokens(model),
+        provider=ModelSelection.get_provider(model),
+        model=model,
     )
     prefix = f"jobs/{job_id}/attempt-{attempt}-{uuid.uuid4().hex[:8]}"
     input_uri = _put_json(bucket, f"{prefix}/input.json", body)
